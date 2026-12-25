@@ -47,14 +47,19 @@ npm run preview    # เปิดดูไฟล์ที่ build แล้ว
 .
 ├─ index.html                  # entry HTML (fonts + canvas + #ui)
 ├─ package.json
+├─ wrangler.jsonc              # config PartyServer worker (Cloudflare) — npm run party:dev / party:deploy
+├─ server/index.js             # PartyServer worker: ห้องตามรหัส (Durable Object) — lobby/start/คะแนน
+├─ .env.example                # ตัวอย่าง env: VITE_PARTY_HOST
 ├─ docs/
 │  ├─ ARCHITECTURE.md          # ภาพรวมสถาปัตยกรรม + lifecycle ของรอบเกม
 │  ├─ ADDING_A_MINIGAME.md     # คู่มือเพิ่มมินิเกมใหม่ (สำหรับทีม)
 │  └─ examples/SampleRound.js  # โครงคลาส Round ตัวอย่าง
 ├─ src/
 │  ├─ main.js                  # entry: import CSS + App
+│  ├─ net/
+│  │  └─ partyClient.js        # WebSocket client คุยกับ PartyServer (resolvePartyHost, PartyClient)
 │  ├─ app/
-│  │  ├─ App.js                # state machine, 3D loop, lobbies, ต่อ event ของ round
+│  │  ├─ App.js                # state machine, 3D loop, lobbies, ต่อ event ของ round + multiplayer sync
 │  │  ├─ screens.js            # หน้าจอ/HUD ทั้งหมด (HTML overlay)
 │  │  ├─ ui.js                 # DOM helper (el, ScreenManager, toast, confetti)
 │  │  └─ style.css             # สไตล์ทั้งหมด (Neo-Brutalist Arcade)
@@ -97,6 +102,55 @@ npm run preview    # เปิดดูไฟล์ที่ build แล้ว
 - อ่าน [CONTRIBUTING.md](CONTRIBUTING.md) — branching, สไตล์โค้ด, checklist ก่อนเปิด PR
 - แนวทางสถาปัตยกรรม/ข้อตกลง: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 - เปิด PR ด้วย template ที่มีให้ (สรุปการเปลี่ยนแปลง + วิธีทดสอบ + checklist)
+
+---
+
+## 🌐 Multiplayer (PartyServer บน Cloudflare Workers)
+
+ล็อบบี้และโหมด **พิมพ์เร็ว ปกติ** เล่นกับเพื่อนหลายคนได้จริงผ่าน **PartyServer** (Durable Objects) — 1 ห้อง = 1 Durable Object ตามรหัสห้อง 4 หลัก  
+ฟรีบน Cloudflare Workers free plan, หน้าจอ static ยังอยู่บน Vercel เหมือนเดิม (client ต่อ WebSocket ไปที่ worker)
+
+### ภาพรวมการเชื่อมต่อ
+```text
+เบราว์เซอร์ผู้เล่น ──wss──►  PartyServer worker (server/index.js บน Cloudflare)
+   Vercel static                GameRoom (Durable Object ต่อ 1 ห้อง)
+   (Vite + Three.js)            เก็บ lobby: ผู้เล่น/ตำแหน่ง/READY/ทีม/ตั้งค่า/เริ่มเกม/คะแนน
+```
+
+### ทดสอบในเครื่อง (2 แท็บ)
+```bash
+npm run party:dev     # เทอร์มินัล 1 — worker ที่ ws://localhost:8787 (wrangler dev)
+npm run dev           # เทอร์มินัล 2 — http://localhost:5173
+```
+เปิด `http://localhost:5173/?party=localhost:8787` (ใส่ `?party=` ครั้งเดียวจะจำไว้ใน localStorage)
+- **แท็บ A**: ใส่ชื่อ → `🆕 สร้างห้อง` → ได้รหัสห้อง 4 หลัก
+- **แท็บ B**: ใส่ชื่อ → `🔑 เข้าร่วมห้องด้วยรหัส` → ใส่รหัสห้องของ A
+- เดินให้เห็นกันในล็อบบี้ (ตำแหน่ง/READY/ทีม/โหมด sync ผ่าน server) → โฮสต์ยืน READY แล้วไปยืน START 3 วิ → ทุกคนเข้าเกมพร้อมกัน
+
+### ขึ้นจริง (Cloudflare + Vercel)
+```bash
+npx wrangler login        # ล็อกอิน Cloudflare ครั้งแรก (เปิดเบราว์เซอร์)
+npm run party:deploy      # deploy worker → ได้ URL เช่น https://minigame-team-coop-party.<you>.workers.dev
+```
+จากนั้นที่ **Vercel → Project → Settings → Environment Variables** เพิ่ม:
+```text
+VITE_PARTY_HOST = minigame-team-coop-party.<you>.workers.dev
+```
+แล้ว redeploy ฝั่ง Vercel (Redeploy) — เท่านี้หน้าเว็บก็ต่อห้องออนไลน์ได้ทันที
+(หรือทดสอบชั่วคราวบนเว็บที่ deploy แล้วได้ด้วย `?party=<worker-host>`)
+
+### สิ่งที่ sync ในเวอร์ชันนี้
+| ฟีเจอร์ | สถานะ |
+|---|---|
+| ห้องตามรหัส 4 หลัก, สร้าง/เข้า/ออก, โฮสต์คนแรก, ส่งต่อโฮสต์เมื่อคนออก, ห้องเต็ม 12 คน | ✅ |
+| ตำแหน่ง/rotation/READY/ทีม ของทุกคนในล็อบบี้ + ป้ายชื่อ/มงกุฎ/ติ๊กพร้อม | ✅ |
+| ตั้งค่าโหมด/กติกา/เวลา/HP บอส/จัดทีม (โฮสต์แก้ → ทุกคนเห็นเหมือนกัน) | ✅ |
+| เริ่มเกมพร้อมกัน (โฮสต์ยืน START 3 วิ → countdown เดียวกัน) | ✅ |
+| **พิมพ์เร็ว ปกติ** หลายคน: คะแนนสด + อันดับ/ผลรวมจาก server | ✅ |
+| โหมด Attack / Team Attack / Fight Boss ในห้องหลายคน | ⏳ ยังไม่ซิงก์ (เล่นได้แบบคนเดียวในห้อง) |
+| ตำแหน่ง/แอนิเมชันตัวละครระหว่างแข่ง, reconnect อัตโนมัติ | ⏳ ยังไม่มี |
+
+> ถ้าไม่ได้ตั้ง `VITE_PARTY_HOST` เกมจะเล่นคนเดียวออฟไลน์เหมือนเดิมทุกอย่าง
 
 ## 🛠 เทคนิคที่ใช้
 - [Three.js](https://threejs.org/) 0.170 — ฉาก 3D/ตัวละคร

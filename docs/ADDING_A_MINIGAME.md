@@ -208,4 +208,15 @@ function handleMemoryEvent(ev, data) {
 | เพิ่ม dependency เมื่อจำเป็นจริงและปรึกษาทีมก่อน | ดึง library หนัก ๆ (physics/state framework) มาเพื่อเกมเดียว |
 | ทดสอบ spectator + ผู้เล่นหลายคน (ถ้ารองรับ) | ทดสอบแค่ทางเดียวแล้วเปิด PR |
 
+## 9. เกี่ยวกับโหมดออนไลน์ (PartyServer multiplayer)
+
+ multiplayer v1 รองรับเฉพาะ **โหมดพิมพ์เร็วปกติ (`variant: 'normal'`)** — โหมดอื่นในห้องที่มีผู้เล่นหลายคนจะถูกบล็อกที่ปุ่ม START พร้อมข้อความ  
+ถ้าจะทำให้มินิเกมใหม่ออนไลน์ได้ ต้องออกแบบการ sync ผ่าน server (`server/index.js` — ดูหัวข้อ 7.5 ใน `docs/ARCHITECTURE.md`):
+1. เพิ่ม variant ที่รองรับใน `server/index.js` (ตอนนี้ `MODE_VARIANTS` มี normal/attack/team/boss แต่ game loop รองรับแค่ normal)
+2. กำหนดข้อความ/สถานะที่ต้อง sync (ตำแหน่ง, คะแนน, HP, ผู้ชนะ) + ใครเป็นเจ้าของ state (server หรือ client)
+3. เพิ่ม event ใน protocol (`score`/`result` เป็นตัวอย่าง) และส่งจาก client ตอน `state === 'playing'`/`done`
+4. เตรียม fallback ฝั่ง client เผื่อหลุดจาก server (`netResultFallback` เป็นตัวอย่าง)
+
+ระหว่างที่ยังไม่รองรับออนไลน์: โหมดนั้นยังเล่นได้ปกติเมื่อเล่นคนเดียว (รวมถึงห้องออนไลน์ที่มีคนเดียว)
+
 มีคำถามเรื่องโครงสร้าง → ดู `docs/ARCHITECTURE.md` หรือเปิด issue ถามใน repo

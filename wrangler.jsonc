@@ -1,0 +1,13 @@
+{
+  // PartyServer (Cloudflare Workers + Durable Objects) — 1 ห้อง = 1 Durable Object ชื่อตามรหัสห้อง
+  // รันในเครื่อง: npm run party:dev  ·  ขึ้น Cloudflare: npm run party:deploy
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "minigame-team-coop-party",
+  "main": "server/index.js",
+  "compatibility_date": "2026-01-01",
+  "observability": { "enabled": true },
+  "durable_objects": {
+    "bindings": [{ "name": "GameRoom", "class_name": "GameRoom" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["GameRoom"] }]
+}

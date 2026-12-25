@@ -99,13 +99,31 @@ export class ExampleRound {
 - `perspCam` = กล้องเกม (lobby/arena/podium สลับด้วย `cameraView()`), `camera` อื่น ๆ สำหรับร้านแต่งตัว (`booth`)
 - โหมด boss ใช้ scissor แบ่งจอ 2 วิวซ้าย/ขวา (`applyBossCameras()`)
 
+## 7.5 Multiplayer — PartyServer (Cloudflare Workers + Durable Objects)
+
+```text
+client (src/net/partyClient.js)               worker (server/index.js)
+  WebSocket  wss://<worker>/parties/game-room/<roomCode>  ──►  GameRoom extends PartyServer.Server (1 DO ต่อ 1 ห้อง)
+  ส่ง: join / move / settings / start / score / result / backToLobby
+  รับ: welcome / lobby / start / scores / results / error
+```
+
+- **เปิดใช้เมื่อ:** มีค่า host (`VITE_PARTY_HOST` ตอน build, หรือ `localStorage.mm_party_host`, หรือ `?party=<host>` สำหรับ dev) — ถ้าไม่ตั้ง จะเล่นคนเดียวออฟไลน์เหมือนเดิม
+- **id แปลงฝั่ง client:** server ออก pid (สั้น ๆ) → `'you'` สำหรับตัวเอง, `'p_<pid>'` สำหรับคนอื่น (โค้ดเกม/UI ยังใช้ `'you'` เป็นผู้เล่นเครื่องนี้)
+- **Server เป็นเจ้าของ:** lobby snapshot (players/pos/rot/ready/team/settings/hostId) — ส่ง 8Hz เมื่อมีการเคลื่อนไหว/เปลี่ยนแปลง; host = คนแรกที่เข้า, ถ้า host ออกจากห้อง คนถัดไปเป็น host; ห้องเต็ม 12 คน; รหัสห้อง 4 หลัก (`create:true` จะได้ `room_taken` ถ้าห้องไม่ว่าง → client สุ่มใหม่; `create:false` ห้องว่าง → `room_not_found`)
+- **เริ่มเกม:** โฮสต์ยืน READY + START 3 วิ → ส่ง `start` → server ตั้ง `startAt = now + 3200ms`, ส่ง `start { roster (เฉพาะคน ready), settings, variant }` ให้ทุกคน → client เรียก `beginGame()` พร้อมกัน
+- **โหมดพิมพ์เร็วปกติ (multiplayer):** แต่ละเครื่องรัน `TypingRound` ของตัวเอง (คำสุ่มอิสระ — โหมดนี้ต่างคนต่างพิมพ์) ส่ง `score` ทุก 0.25 วิ (server กระจายเป็น `scores` ทุก ~150ms), ตอนจบส่ง `result {score,words,wpm,acc}`; server รวมเมื่อครบทุกคนหรือเลยเวลา +1.5 วิ → ส่ง `results {results(ranked)}` → client แสดงผล/โพเดียมจาก server (`applyNetResults`)
+- **โหมดอื่น (attack/team/boss):** ในห้องออนไลน์ที่มีคนเดียว เล่นได้ปกติแบบ local (`round._net = 'local-in-room'`); ถ้ามีหลายคน จะถูกบล็อกที่ START พร้อมข้อความ (ยังไม่ซิงก์เกมเพลย์)
+- **ฟังก์ชันหลัก:** `netOnlineLobby()`, `applyNetLobby()`, `sendNetMove()`, `netPushSettings()`, `onNetStart()`, `applyNetScores()`, `applyNetResults()` ใน `App.js`; ตัวแปร state ขึ้นต้น `net*`
+- **รัน/ดีพลอย:** `npm run party:dev` (wrangler dev :8787) · `npm run party:deploy` (ต้อง `npx wrangler login` ครั้งแรก) · ตั้ง `VITE_PARTY_HOST` ใน Vercel
+
 ## 8. Debug hook — `window.__gameDebug`
 ใช้ใน console/Playwright ตอนเทสต์ (ไม่ต้องแก้โค้ด):
 `phase`, `players`, `round`, `me`, `profile`, `settings`, `selectedTier`, `camInfo`, `camZoom`, `camTarget`, `bossSnap`
 • `setPhase(p)` • `setMode(id)` • `selectTier(id)` • `forceStart()` (เริ่มเกมทันที) • `finish()` / `bossLose()` / `bossSetHp(n)` • `tp(x,z)` (ย้ายตัวเรา) • `project(idOrObj)` (พิกัดจอ) • `preview*`
 
 ## 9. ข้อจำกัดที่รู้อยู่ (หนี้ทางเทคนิค)
-- ยังไม่มี multiplayer server — ล็อบบี้เป็นผู้เล่นเดี่ยว (ผู้เล่น = โฮสต์ของห้อง) ไม่มีบอท/ผู้เล่นจำลองแล้ว (ปุ่ม "เข้าร่วมห้องด้วยรหัส" ใช้รหัสห้องนั้นแต่ยังเล่นคนเดียว); โหมด team/boss ที่ต้องมี 2 ฝั่งจะจัดผู้เล่นคนเดียวเข้าฝั่ง A (boss: B) (แผนต่อไป: แยก game-server เป็น Colyseus ตามที่ตกลงไว้; logic ใน Round class ออกแบบให้ย้ายไปรันฝั่ง server ได้ง่าย)
+- **Multiplayer v1 (PartyServer):** lobby + เริ่มเกม + คะแนน/ผลของโหมดพิมพ์เร็วปกติเท่านั้นที่ซิงก์; โหมด Attack/Team/Boss ในห้องหลายคนยังไม่ซิงก์ (เล่นได้คนเดียว), ยังไม่มี reconnect อัตโนมัติ/แอนิเมชันตัวละครระหว่างแข่ง; ไม่มีบอท/ผู้เล่นจำลอง; ถ้าไม่ตั้งค่า `VITE_PARTY_HOST` จะเล่นคนเดียวออฟไลน์เหมือนเดิม
 - `App.js` ยังเป็นไฟล์ใหญ่ (~2,000 บรรทัด) รวมหลายหน้าที่ — เวลาแก้ควรหาหัวข้อ `// ──` ในไฟล์
 - `screens.js` เป็น DOM string/imperative ทั้งหมด (ไม่ใช้ framework) — รักษารูปแบบเดิม
 - โหมด `team`/`attack` ใช้ engine ร่วมกัน (`AttackRound`) ต่างกันที่ `teams` และ `rule`

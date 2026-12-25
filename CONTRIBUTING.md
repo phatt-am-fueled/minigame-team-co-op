@@ -7,9 +7,17 @@
 git clone <repo-url>
 cd team-coop-game   # หรือชื่อโฟลเดอร์ที่ clone มา
 npm install
-npm run dev         # http://localhost:5173
+npm run dev         # http://localhost:5173 (เล่นคนเดียวออฟไลน์)
 ```
 ต้องมี Node.js 18+ (แนะนำ 20+) และใช้เบราว์เซอร์เดสก์ท็อป
+
+ถ้าจะทดสอบ **multiplayer (PartyServer)** ในเครื่อง (ต้องมี 2 แท็บ):
+```bash
+npm run party:dev   # worker ที่ ws://localhost:8787 (wrangler dev) — เทอร์มินัลแยก
+npm run dev
+# เปิด http://localhost:5173/?party=localhost:8787 ทั้ง 2 แท็บ แล้วสร้างห้อง/เข้าด้วยรหัส
+```
+แก้ worker (`server/index.js`) หรือ client (`src/net/partyClient.js`) → ทดสอบทั้ง 2 แท็บก่อนเปิด PR (ดูกล่อง "Multiplayer" ใน README)
 
 ## 2. โครงสร้างงาน / Branch
 - ทำงานบน branch ใหม่เสมอ ตั้งชื่อสื่อความหมาย:

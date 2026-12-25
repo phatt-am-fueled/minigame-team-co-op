@@ -22,6 +22,11 @@ pnpm-debug.log*
 .cache/
 coverage/
 
+# cloudflare worker (wrangler) local state / secrets
+.wrangler/
+.dev.vars
+
+
 # OS
 .DS_Store
 Thumbs.db

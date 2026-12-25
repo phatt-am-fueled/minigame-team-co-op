@@ -11,6 +11,7 @@ import {
 } from '../game/world.js';
 import { ScreenManager, toast, confetti } from './ui.js';
 import * as S from './screens.js';
+import { PartyClient, resolvePartyHost } from '../net/partyClient.js';
 const { bossCanvasEl, ensureBossCanvas, syncBossCanvasSize } = S;
 import { WORDS, ROUND, PRESETS, MODES, WORD_TIERS, DEFAULT_SETTINGS, BOSS_HP_CHOICES } from '../config/presets.js';
 
@@ -156,6 +157,21 @@ let players = [];
 let me = {};                  // { id, host, spectator, ready }
 let roomCode = '';
 let round = null;
+// ── multiplayer (PartyServer): ห้องตามรหัส — ถ้าไม่ได้ตั้งค่า host จะเล่นคนเดียวออฟไลน์เหมือนเดิม ──
+let net = null;              // PartyClient ที่ใช้งานอยู่ (null = ออฟไลน์/เล่นคนเดียว)
+let netPid = null;           // pid ของเราในห้อง (server เป็นคนออกให้)
+let netHostId = null;        // pid ของโฮสต์ห้อง
+let netSnap = null;          // lobby snapshot ล่าสุดจาก server
+let netLobbySig = '';        // ลายเซ็น roster ล่าสุด (ไว้เทียบว่าเปลี่ยนจนต้องวาด HUD ใหม่ไหม)
+let netLastMove = '';        // ข้อความ move ล่าสุดที่ส่ง
+let netMoveAccum = 0;        // ตัวจับเวลาส่ง move (throttle ~12 ครั้ง/วินาที)
+let netStartPending = false; // ส่ง start ไปแล้ว รอ server ส่ง start กลับ
+let netMultiNormal = false;  // กำลังเล่นโหมด "พิมพ์เร็วปกติ" แบบออนไลน์หลายคน (คะแนน/ผลรวมจาก server)
+let netScoreAccum = 0;       // ตัวจับเวลาส่งคะแนน
+let netResultFallback = null;// timer สำรอง: ถ้า server ไม่ส่งผลรวมกลับมา
+let netLocalResults = null;  // ผลชั่วคราวของ local round (ไว้ fallback)
+let netStartFallback = null; // timer ปลดล็อก netStartPending ถ้า server ไม่ตอบ
+let netSelfPlaced = false;   // true = วางตำแหน่งตัวเองตามช่อง spawn จาก server แล้ว
 let hostStandMs = 0;
 let hostStanding = false;
 let settings = { ...DEFAULT_SETTINGS };  // โหมด/กติกา/เวลา ที่โฮสต์ตั้ง (CUSTOM panel)
@@ -504,6 +520,7 @@ let lastScreenBefore = 'home';
 // ── หน้าจอหลัก ──
 function renderHome() {
   quietToHome();
+  netClose();
   S.unbindBoss();
   phase = 'home';
   applyViewport();
@@ -533,6 +550,7 @@ function renderHome() {
 
 function renderJoin() {
   lastScreenBefore = 'home';
+  netClose();
   S.unbindBoss();
   phase = 'join';
   applyViewport();
@@ -642,6 +660,22 @@ function renderLobby(hostMode, keepCode = false) {
   upsertLobbyPlayers();
   cameraView('lobby');
   drawLobbyHud();
+
+  // ── ออนไลน์ (PartyServer) ──
+  netStartPending = false; netMultiNormal = false; netScoreAccum = 0;
+  clearTimeout(netResultFallback); netResultFallback = null;
+  clearTimeout(netStartFallback); netStartFallback = null;
+  if (keepCode && net && net.live && net.room === roomCode) {
+    // กลับเข้าห้องเดิม (กด "เล่นอีกรอบ") — ใช้ WebSocket เดิม + บอก server ว่ากลับ lobby แล้ว
+    netLastMove = '';
+    netStartPending = false;
+    net.send({ t: 'backToLobby' });
+    sendNetMove(true);
+    if (netSnap) applyNetLobby(netSnap, true);
+  } else {
+    netClose();
+    connectParty(hostMode);
+  }
 }
 
 function upsertLobbyPlayers() {
@@ -677,6 +711,266 @@ function meFromProfile() {
     host: me.host,
     spectator: !!me.spectator,
   };
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+//  MULTIPLAYER (PartyServer) — lobby sync + เริ่มเกมพร้อมกัน + คะแนนโหมดปกติ
+//  หลักการ: server (Durable Object) เป็นเจ้าของ lobby state; client ส่งแค่ move/settings/start/score/result
+//  ไอดีผู้เล่น: server ใช้ pid → ฝั่ง client แปลงเป็น 'you' (ตัวเอง) หรือ 'p_<pid>' (คนอื่น)
+// ═══════════════════════════════════════════════════════════════════════
+function netClose() {
+  if (net) { try { net.close(); } catch {} }
+  net = null; netPid = null; netHostId = null; netSnap = null; netLobbySig = '';
+  netLastMove = ''; netStartPending = false; netMultiNormal = false;
+  clearTimeout(netResultFallback); netResultFallback = null;
+}
+
+function netOnlineLobby() { return !!(net && net.live && netPid && phase === 'lobby'); }
+function netAppId(pid) { return pid === netPid ? 'you' : 'p_' + pid; }
+function randomRoomCode() { return String(1000 + Math.floor(Math.random() * 9000)); }
+
+function connectParty(hostMode) {
+  const host = resolvePartyHost();
+  if (!host) return;   // ไม่ได้ตั้งค่า host → เล่นคนเดียวออฟไลน์เหมือนเดิม
+  let attempt = 0;
+
+  const tryConnect = () => {
+    attempt++;
+    const code = hostMode ? randomRoomCode() : roomCode;
+    if (hostMode) roomCode = code;
+    const client = new PartyClient();
+    net = client;
+    let welcomed = false;
+
+    client.on('welcome', (m) => {
+      if (net !== client) return;
+      welcomed = true;
+      netPid = m.pid; netHostId = m.hostId; netSelfPlaced = false;
+      if (m.settings) Object.assign(settings, m.settings);
+      me.host = (netPid === m.hostId);
+      if (phase === 'lobby') { syncSelfHost(); drawLobbyHud(); }
+      toast('🌐 เข้าห้อง ' + code + ' แล้ว' + (hostMode ? '' : ' · รอโฮสต์เริ่มเกม'), 1000);
+    });
+    client.on('lobby', (m) => { if (net === client) applyNetLobby(m); });
+    client.on('start', (m) => { if (net === client) onNetStart(m); });
+    client.on('scores', (m) => { if (net === client) applyNetScores(m); });
+    client.on('results', (m) => { if (net === client) applyNetResults(m); });
+    client.on('server_error', (m) => {
+      if (net !== client) return;
+      const c = m.code;
+      if (c === 'room_taken' && hostMode && attempt < 6) {
+        // สุ่มรหัสใหม่แล้วลองอีกครั้ง (ห้องเดิมมีคนอยู่)
+        client.close(); net = null; netPid = null;
+        tryConnect();
+        return;
+      }
+      client.close(); net = null; netPid = null;
+      if (c === 'room_taken') { toast('⚠️ สุ่มรหัสห้องไม่สำเร็จ ลองใหม่อีกครั้ง', 1500); return; }
+      if (c === 'room_not_found') { toast('❌ ไม่พบห้องรหัส ' + roomCode, 1500); if (phase === 'lobby') renderJoin(); return; }
+      if (c === 'room_busy') { toast('⏳ ห้องนี้กำลังเล่นเกมอยู่ ลองใหม่ภายหลัง', 1600); if (phase === 'lobby') renderJoin(); return; }
+      if (c === 'room_full') { toast('👥 ห้องเต็มแล้ว (สูงสุด 12 คน)', 1600); if (phase === 'lobby') renderJoin(); return; }
+      toast('⚠️ ' + c, 1200);
+    });
+    client.on('disconnected', () => {
+      if (net !== client) return;
+      const wasLobby = phase === 'lobby';
+      net = null; netPid = null; netHostId = null; netMultiNormal = false;
+      clearTimeout(netResultFallback); netResultFallback = null;
+      if (!welcomed && !hostMode) { toast('❌ ต่อเซิร์ฟเวอร์ไม่ได้', 1600); if (wasLobby) renderJoin(); return; }
+      if (wasLobby) {
+        if (!hostMode) { toast('❌ หลุดจากห้อง', 1500); renderJoin(); return; }
+        // โฮสต์หลุด → เล่นคนเดียวต่อได้
+        me.host = true; syncSelfHost(); drawLobbyHud();
+        toast('⚠️ หลุดจากเซิร์ฟเวอร์ — เล่นแบบเดี่ยวต่อได้', 1600);
+      }
+    });
+
+    const pf = profile;
+    client.connect(host, code, {
+      create: hostMode,
+      profile: { name: pf.name, emoji: pf.emoji, color: pf.color, pattern: pf.pattern, faceTint: pf.faceTint },
+    });
+  };
+  tryConnect();
+}
+
+// ทำให้ตัวละครของเรามี/ไม่มีมงกุฎตรงกับสถานะโฮสต์
+function syncSelfHost() {
+  const mp = players[0];
+  if (!mp || phase !== 'lobby') return;
+  if (!!mp.host !== !!me.host) {
+    mp.host = !!me.host;
+    upsertPlayer(mp, { x: mp.pos.x, y: 0.02, z: mp.pos.z });
+    setReadyBadge(playerObjs.get('you'), inReadyZone(mp.pos) || inStartPad(mp.pos));
+  }
+}
+
+// รับ lobby snapshot จาก server → อัปเดตเพื่อนร่วมห้อง (3D + HUD + settings)
+function applyNetLobby(m, force = false) {
+  if (!m || !Array.isArray(m.players)) return;
+  netSnap = m;
+  const prevSig = netLobbySig;
+  const wasHost = me.host;
+  netHostId = m.hostId;
+
+  // settings: server เป็นเจ้าของ (โฮสต์แก้ในแผง CUSTOM แล้วส่งขึ้นไป)
+  let settingsChanged = false;
+  if (m.settings) {
+    for (const k of ['modeId', 'teamRule', 'duration', 'bossHp']) {
+      if (m.settings[k] !== undefined && settings[k] !== m.settings[k]) { settings[k] = m.settings[k]; settingsChanged = true; }
+    }
+  }
+  if (phase !== 'lobby') return;   // ระหว่างเกม/ดูผล: เก็บ snapshot ไว้พอ
+
+  me.host = (netPid === m.hostId);
+  syncSelfHost();
+
+  const mp = players[0];
+  const myInReady = mp && inReadyZone(mp.pos);
+  const seen = new Set(['you']);
+  let changed = false;
+
+  for (const sp of m.players) {
+    if (sp.id === netPid) {
+      // ตัวเรา: วางช่อง spawn ตามที่ server จัดให้ครั้งแรกก่อน (กันตัวซ้อนกัน), หลังจากนั้นใช้ตำแหน่งในเครื่อง
+      if (mp && !netSelfPlaced) {
+        netSelfPlaced = true;
+        mp.pos.x = sp.x; mp.pos.z = sp.z;
+        const o0 = playerObjs.get('you'); if (o0) o0.position.set(sp.x, 0.02, sp.z);
+        netLastMove = '';
+      }
+      // ready/ตำแหน่งใช้ของในเครื่อง; รับ team จาก host ถ้าเราไม่ได้ยืนในโซน READY
+      if (mp && !myInReady && (sp.team === 'A' || sp.team === 'B') && mp.team !== sp.team) { mp.team = sp.team; changed = true; }
+      continue;
+    }
+    const id = 'p_' + sp.id;
+    seen.add(id);
+    let p = players.find((x) => x.id === id);
+    const isHost = sp.id === m.hostId;
+    if (!p) {
+      p = { id, pid: sp.id, name: sp.name, emoji: sp.emoji, color: sp.color, pattern: sp.pattern, faceTint: sp.faceTint, host: isHost, ready: !!sp.ready, team: sp.team || 'A', isBot: false, wpm: 40, acc: 0.9, pos: { x: sp.x, z: sp.z }, tx: sp.x, tz: sp.z, trot: sp.rot || 0 };
+      players.push(p);
+      const obj = upsertPlayer(p, { x: sp.x, y: 0.02, z: sp.z });
+      setReadyBadge(obj, !!sp.ready);
+      if (obj) obj.rotation.y = sp.rot || 0;
+      changed = true;
+    } else {
+      if (!!p.host !== isHost) {
+        p.host = isHost;
+        const obj = upsertPlayer(p, { x: p.pos.x, y: 0.02, z: p.pos.z });
+        setReadyBadge(obj, !!p.ready);
+        if (obj) obj.rotation.y = p.trot || 0;
+        changed = true;
+      }
+      if (p.ready !== !!sp.ready) { p.ready = !!sp.ready; const obj = playerObjs.get(id); if (obj) setReadyBadge(obj, p.ready); changed = true; }
+      if (p.team !== sp.team) { p.team = sp.team; changed = true; }
+      p.tx = sp.x; p.tz = sp.z; p.trot = sp.rot || 0;
+    }
+  }
+  // ลบคนที่ออกไปแล้ว
+  for (let i = players.length - 1; i >= 0; i--) {
+    const p = players[i];
+    if (p.id !== 'you' && !seen.has(p.id)) { destroyPlayer(p.id); players.splice(i, 1); changed = true; }
+  }
+
+  if (settingsChanged) {
+    refreshModePanels(false);
+    if (document.getElementById('mode-panel')) renderModePanel();
+  }
+  const sig = JSON.stringify([m.hostId, settings.modeId, settings.teamRule, settings.duration, settings.bossHp,
+    players.map((p) => [p.id, p.name, p.emoji, p.color, p.pattern, p.team, !!p.ready, !!p.host])]);
+  if (force || changed || settingsChanged || sig !== prevSig || wasHost !== me.host) {
+    netLobbySig = sig;
+    drawLobbyHud();
+  }
+}
+
+// ส่งตำแหน่ง/ready/team ของเราไป server (throttle)
+function sendNetMove(force = false) {
+  if (!netOnlineLobby()) return;
+  const mp = players[0]; if (!mp) return;
+  const youObj = playerObjs.get('you');
+  const payload = {
+    t: 'move',
+    x: +(+mp.pos.x).toFixed(2), z: +(+mp.pos.z).toFixed(2),
+    rot: youObj ? +(+youObj.rotation.y).toFixed(2) : 0,
+    ready: !!mp.ready, team: mp.team === 'B' ? 'B' : 'A',
+  };
+  const key = JSON.stringify(payload);
+  if (!force && key === netLastMove) return;
+  if (!force && netMoveAccum < 0.08) return;
+  netMoveAccum = 0;
+  netLastMove = key;
+  net.send(payload);
+}
+
+// โฮสต์แก้ settings/จัดทีมในแผง CUSTOM → ส่งขึ้น server
+function netPushSettings() {
+  if (!netOnlineLobby() || !me.host) return;
+  const teams = {};
+  for (const p of players) {
+    if (p.id === 'you') teams[netPid] = p.team;
+    else if (p.pid) teams[p.pid] = p.team;
+  }
+  net.send({ t: 'settings', settings: { modeId: settings.modeId, teamRule: settings.teamRule, duration: settings.duration, bossHp: settings.bossHp }, teams });
+}
+
+// server ส่งสัญญาณเริ่มเกม → ทุกคนเข้าเกมพร้อมกัน
+function onNetStart(msg) {
+  netStartPending = false;
+  if (phase !== 'lobby') return;
+  Object.assign(settings, msg.settings || {});
+  const roster = Array.isArray(msg.roster) ? msg.roster : [];
+  const mp = players[0];
+  const mapped = roster.map((r) => {
+    const appId = netAppId(r.id);
+    if (appId === 'you') {
+      return { ...mp, ready: true, team: r.team || 'A', host: me.host, isBot: false, wpm: 40, acc: 0.9 };
+    }
+    return { id: appId, pid: r.id, name: r.name, emoji: r.emoji, color: r.color, pattern: r.pattern, faceTint: r.faceTint, host: false, ready: true, team: r.team || 'A', isBot: false, wpm: 40, acc: 0.9, pos: { x: 0, z: 10.55 } };
+  });
+  const inRoster = roster.some((r) => r.id === netPid);
+  players = mapped;
+  me.ready = inRoster;
+  me.spectator = !inRoster;
+  netMultiNormal = (msg.variant === 'normal' && roster.length > 1);
+  netScoreAccum = 0;
+  netLocalResults = null;
+  beginGame();
+  if (round) round._net = netMultiNormal ? 'normal-multi' : 'local-in-room';
+}
+
+// คะแนนเพื่อนร่วมห้อง (โหมดพิมพ์เร็วปกติ) — server กระจายมาเป็นระยะ
+function applyNetScores(msg) {
+  if (!netMultiNormal || !round || !msg || !msg.scores) return;
+  if (phase !== 'game') return;
+  for (const [pid, score] of Object.entries(msg.scores)) {
+    const appId = netAppId(pid);
+    if (appId === 'you') continue;   // คะแนนตัวเองใช้ค่าจริงในเครื่อง
+    const st = round.stats && round.stats[appId];
+    if (st) st.score = score;
+    else if (round.stats) round.stats[appId] = { correct: 0, wrong: 0, words: 0, score };
+  }
+}
+
+// ผลรวมจาก server (ทุกคนได้อันดับเดียวกัน)
+function applyNetResults(msg) {
+  if (!netMultiNormal || phase !== 'game' || !round || !Array.isArray(msg.results)) return;
+  clearTimeout(netResultFallback); netResultFallback = null;
+  const results = msg.results.map((r) => ({
+    id: netAppId(r.id), name: r.name, emoji: r.emoji, color: r.color, faceTint: r.faceTint,
+    words: r.words || 0, wpm: r.wpm || 0, acc: r.acc || 0, score: r.score || 0, rank: r.rank, isBot: false,
+  }));
+  if (gameState === 'done') {
+    // แทนที่ผลชั่วคราวด้วยผลจริงจาก server
+    if (round.results && round.results._fromServer) return;
+    round.results = results;
+    results._fromServer = true;
+    setupResultsScene({ results });
+    drawGame();
+  } else {
+    onRoundDone({ results });
+  }
 }
 
 // ── เดิน: อัปเดตตำแหน่งผู้เล่นจากคีย์ (local) + follow ──
@@ -736,6 +1030,26 @@ function updateWalk(dt) {
     const curBadge = youObj.userData.profile ? youObj.userData.profile.ready : false;
     const inZoneNow = inReadyZone(mp.pos) || inStartPad(mp.pos);
     if (curBadge !== inZoneNow) setReadyBadge(youObj, inZoneNow);
+  }
+  // ── multiplayer: ส่งตำแหน่ง/ready/team ของเรา + lerp ตัวละครเพื่อนตาม snapshot ──
+  if (netOnlineLobby()) {
+    netMoveAccum += dt;
+    sendNetMove();
+    for (const p of players) {
+      if (p.id === 'you' || p.tx == null) continue;
+      const o = playerObjs.get(p.id);
+      if (!o) continue;
+      const k = Math.min(1, dt * 12);
+      o.position.x += (p.tx - o.position.x) * k;
+      o.position.z += (p.tz - o.position.z) * k;
+      p.pos.x = o.position.x; p.pos.z = o.position.z;
+      if (p.trot != null) {
+        let d = p.trot - o.rotation.y;
+        while (d > Math.PI) d -= Math.PI * 2;
+        while (d < -Math.PI) d += Math.PI * 2;
+        o.rotation.y += d * k;
+      }
+    }
   }
   // host stand pad + โซนตั้งค่าโหมด
   updateHostStand(dt);
@@ -901,8 +1215,9 @@ function onModePanelClick(e) {
   else if (act === 'pteam') togglePlayerTeam(val);
   else return;
   refreshModePanels(act === 'mode');
-  if (act === 'shuffle' || act === 'pteam') seatReadyBots();
+  if ((act === 'shuffle' || act === 'pteam') && !netOnlineLobby()) seatReadyBots();
   renderModePanel();
+  if (netOnlineLobby() && me.host) netPushSettings();   // โฮสต์ออนไลน์: กระจาย settings/ทีมให้ทุกคนในห้อง
   if (act === 'mode') toast(modeDef().icon + ' ' + modeDef().name, 900);
 }
 
@@ -941,8 +1256,29 @@ function updateHostStand(dt) {
       pendingHostCount = remaining;
       setHostCountBadge(hostObj, remaining);
     }
-    if (hostStandMs >= 3000) beginGame();
+    if (hostStandMs >= 3000) {
+      if (netOnlineLobby()) {
+        // ออนไลน์: ให้ server เป็นคนสั่งเริ่มเกม (ทุกคนเข้าเกมพร้อมกัน)
+        if (!netStartPending) {
+          const others = players.filter((p) => p.id !== 'you').length;
+          if (others > 0 && modeDef().variant !== 'normal') {
+            hostStandMs = 0; hostStanding = false;
+            setHostCountBadge(playerObjs.get('you'), null); pendingHostCount = null;
+            toast('⚠️ ห้องออนไลน์หลายคน: ตอนนี้รองรับเฉพาะโหมด "พิมพ์เร็ว ปกติ" (โหมดอื่นกำลังทำ)', 2400);
+          } else {
+            netStartPending = true;
+            net.send({ t: 'start' });
+            toast('🚀 กำลังเริ่มเกม…', 900);
+            clearTimeout(netStartFallback);
+            netStartFallback = setTimeout(() => { netStartPending = false; }, 1500);
+          }
+        }
+      } else {
+        beginGame();
+      }
+    }
   } else {
+    if (netStartPending) netStartPending = false;
     if (hostStanding) { hostStandMs = 0; }
     hostStanding = false;
     if (pendingHostCount !== null) {
@@ -1315,7 +1651,24 @@ function handleAttackEvent(ev, data) {
     }
     return;
   }
-  if (ev === 'done') { onRoundDone(data); return; }
+  if (ev === 'done') {
+    // ออนไลน์โหมดพิมพ์เร็วปกติ (หลายคน): ส่งผลของเราให้ server แล้วรอผลรวมจาก server
+    if (round && round._net === 'normal-multi') {
+      netLocalResults = data && data.results ? data.results : null;
+      if (!me.spectator && round.stats && round.stats.you) {
+        const mine = (data && data.results || []).find((x) => x.id === 'you') || {};
+        if (net) net.send({ t: 'result', score: mine.score || 0, words: mine.words || 0, wpm: mine.wpm || 0, acc: mine.acc || 0 });
+      }
+      clearTimeout(netResultFallback);
+      netResultFallback = setTimeout(() => {
+        // server ไม่ตอบ (หลุด?) → โชว์ผลเท่าที่มีในเครื่อง
+        if (phase === 'game' && gameState !== 'done' && netLocalResults) onRoundDone({ results: netLocalResults });
+      }, 2600);
+      return;
+    }
+    onRoundDone(data);
+    return;
+  }
 }
 
 // ══ Fight Boss: events → 3D/UI effects ══
@@ -1860,6 +2213,14 @@ function animate() {
     if (hudAccum > ((round.kind === 'attack' || round.kind === 'boss') ? 0.08 : 0.2)) {
       hudAccum = 0;
       S.refreshHUD(sm.root, { round });
+    }
+    // ออนไลน์โหมดพิมพ์เร็วปกติ: ส่งคะแนนของเราให้ server เป็นระยะ (server กระจายให้ทุกคน)
+    if (netMultiNormal && !me.spectator && net && net.live && round.kind === 'typing') {
+      netScoreAccum += dt;
+      if (netScoreAccum >= 0.25) {
+        netScoreAccum = 0;
+        net.send({ t: 'score', score: round.stats && round.stats.you ? round.stats.you.score : 0 });
+      }
     }
   }
 

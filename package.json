@@ -7,7 +7,9 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "party:dev": "wrangler dev -c wrangler.jsonc --port 8787",
+    "party:deploy": "wrangler deploy -c wrangler.jsonc"
   },
   "engines": {
     "node": ">=18"
@@ -16,6 +18,8 @@
     "three": "^0.170.0"
   },
   "devDependencies": {
-    "vite": "^6.0.0"
+    "partyserver": "^0.5.10",
+    "vite": "^6.0.0",
+    "wrangler": "^4.177.0"
   }
 }
