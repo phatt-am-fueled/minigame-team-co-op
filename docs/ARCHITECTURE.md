@@ -8,7 +8,7 @@
 index.html
   └─ src/main.js            import style.css + App.js
        └─ src/app/App.js    "สมอง" ของเกม (state machine + 3D loop + wiring ทุกอย่าง)
-            ├─ config/presets.js        ข้อมูลตั้งต้น: MODES, WORD_TIERS, WORDS, ตัวละคร, บอท
+            ├─ config/presets.js        ข้อมูลตั้งต้น: MODES, WORD_TIERS, WORDS, ตัวละคร, DEFAULT_SETTINGS
             ├─ game/world.js            ฉาก 3D: lobby, arena, podium
             ├─ game/character3d.js      ตัวละคร chibi 3D + ป้ายชื่อ/มงกุฎ/ป้ายพร้อม
             ├─ game/emoji-render.js     อีโมจิ → canvas texture
@@ -74,7 +74,7 @@ export class ExampleRound {
 
 ## 4. `round` ที่ผูกกับ UI/3D (ข้อตกลงร่วม)
 - `round.kind` → `'typing' | 'attack' | 'boss'` (ใช้เลือกเลย์เอาต์ HUD ใน `screens.js` และเงื่อนไขใน `App.js`)
-- `round.players` — array ผู้เล่นพร้อม id เดียวกับ `players` ใน lobby (`'you'` = ผู้เล่นเครื่องนี้, `'host'` = โฮสต์, `p2…` = ตัวจำลอง)
+- `round.players` — array ผู้เล่นพร้อม id เดียวกับ `players` ใน lobby (`'you'` = ผู้เล่นเครื่องนี้/โฮสต์; ล็อบบี้ปัจจุบันมีผู้เล่นจริงเพียงคนเดียว ไม่มีบอท)
 - `round.state`, `round.timeLeft`, `round.results`, `round.winner`, `round.teamsOut`, `round.teamWin`, `round.stats[id].score`
 - `scoreCards()` ใน App.js ใช้ `round.stats` / `round.players[].hp` วาดการ์ดคะแนนบน HUD
 
@@ -85,7 +85,7 @@ export class ExampleRound {
 | `DEFAULT_SETTINGS` | ค่าเริ่มต้น: `modeId`, `teamRule`, `duration`, `bossHp` |
 | `WORD_TIERS`, `WORDS_BY_TIER`, `WORDS` | คำ 5 ระดับสำหรับ Attack/Team และคำโหมดปกติ |
 | `BOSS_HP_CHOICES` | ตัวเลือก HP บอสในแผง CUSTOM |
-| `PRESETS`, `EMOJI_CHOICES`, `COLOR_CHOICES`, `FACE_TINTS`, `PATTERNS`, `BOTS` | ตัวละคร/หน้าตา/บอทจำลอง |
+| `PRESETS`, `EMOJI_CHOICES`, `COLOR_CHOICES`, `FACE_TINTS`, `PATTERNS` | ตัวละคร/หน้าตาเริ่มต้น |
 
 ## 6. ฉาก 3D — `src/game/world.js`
 - `buildBooth()`, `buildLobby(mode, settings)`, `buildArena()`, `createResultPodium()`
@@ -105,7 +105,7 @@ export class ExampleRound {
 • `setPhase(p)` • `setMode(id)` • `selectTier(id)` • `forceStart()` (เริ่มเกมทันที) • `finish()` / `bossLose()` / `bossSetHp(n)` • `tp(x,z)` (ย้ายตัวเรา) • `project(idOrObj)` (พิกัดจอ) • `preview*`
 
 ## 9. ข้อจำกัดที่รู้อยู่ (หนี้ทางเทคนิค)
-- ยังไม่มี multiplayer server — `HostMode`, `joinTimer`, `BOTS` เป็นการจำลองในเครื่องเดียว (แผนต่อไป: แยก game-server เป็น Colyseus ตามที่ตกลงไว้; logic ใน Round class ออกแบบให้ย้ายไปรันฝั่ง server ได้ง่าย)
+- ยังไม่มี multiplayer server — ล็อบบี้เป็นผู้เล่นเดี่ยว (ผู้เล่น = โฮสต์ของห้อง) ไม่มีบอท/ผู้เล่นจำลองแล้ว (ปุ่ม "เข้าร่วมห้องด้วยรหัส" ใช้รหัสห้องนั้นแต่ยังเล่นคนเดียว); โหมด team/boss ที่ต้องมี 2 ฝั่งจะจัดผู้เล่นคนเดียวเข้าฝั่ง A (boss: B) (แผนต่อไป: แยก game-server เป็น Colyseus ตามที่ตกลงไว้; logic ใน Round class ออกแบบให้ย้ายไปรันฝั่ง server ได้ง่าย)
 - `App.js` ยังเป็นไฟล์ใหญ่ (~2,000 บรรทัด) รวมหลายหน้าที่ — เวลาแก้ควรหาหัวข้อ `// ──` ในไฟล์
 - `screens.js` เป็น DOM string/imperative ทั้งหมด (ไม่ใช้ framework) — รักษารูปแบบเดิม
 - โหมด `team`/`attack` ใช้ engine ร่วมกัน (`AttackRound`) ต่างกันที่ `teams` และ `rule`

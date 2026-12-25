@@ -3,7 +3,7 @@
 เว็บ **ปาร์ตี้มินิเกม 3D** เล่นบนเดสก์ท็อป (เบราว์เซอร์) รองรับผู้เล่น 10+ คนในห้องเดียว — ภาษาไทยทั้งเกม  
 สแต็ก: **Three.js + Vite + JavaScript (ES Modules)** ไม่มีเฟรมเวิร์ก ไม่มี TypeScript
 
-> **สถานะปัจจุบัน:** โปรโตไทป์เล่นได้ในเครื่องเดียว (ผู้เล่นจริง 1 คน + ตัวละครจำลองในล็อบบี้)  
+> **สถานะปัจจุบัน:** โปรโตไทป์เล่นได้ในเครื่องเดียว — ในห้องมีเฉพาะผู้เล่นจริง (ไม่มีบอท/ผู้เล่นจำลอง) ผู้เล่นคนเดียวเป็นโฮสต์ของห้อง  
 > ระบบผู้เล่นหลายคนจริง (game server) ยังไม่ได้ต่อ — ดูแผนใน [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 
 ---
@@ -59,7 +59,7 @@ npm run preview    # เปิดดูไฟล์ที่ build แล้ว
 │  │  ├─ ui.js                 # DOM helper (el, ScreenManager, toast, confetti)
 │  │  └─ style.css             # สไตล์ทั้งหมด (Neo-Brutalist Arcade)
 │  ├─ config/
-│  │  └─ presets.js            # MODES, WORD_TIERS, WORDS, สี/ตัวละคร/บอท, DEFAULT_SETTINGS
+│  │  └─ presets.js            # MODES, WORD_TIERS, WORDS, สี/ตัวละคร, DEFAULT_SETTINGS
 │  ├─ game/
 │  │  ├─ world.js              # ฉาก 3D: ล็อบบี้ (อ่าวเสี้ยว+ท่าเรือ), สนามแข่ง, โพเดียม
 │  │  ├─ character3d.js        # ตัวละคร chibi 3D (สร้าง/อนิเมชัน/ป้ายชื่อ)
@@ -88,7 +88,7 @@ npm run preview    # เปิดดูไฟล์ที่ build แล้ว
 2. สร้างคลาส `XxxRound` ใน `src/minigames/<ชื่อเกม>/` (มี `kind`, `start()`, `tick(dt)`, `state`, `onEvent('done', …)`)
 3. ลงทะเบียนใน `src/minigames/registry.js`
 4. ต่อ `App.js` (`beginGame` / event handler) + HUD ใน `screens.js` (+ CSS)
-5. ทดสอบทุกเส้นทาง (โฮสต์ / ผู้เล่น / ผู้ชม / บอท) แล้วอัปเดตเอกสาร
+5. ทดสอบทุกเส้นทาง (โฮสต์ / ผู้เล่น / ผู้ชม) แล้วอัปเดตเอกสาร
 
 ---
 

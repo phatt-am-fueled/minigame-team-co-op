@@ -30,13 +30,6 @@ export const PATTERNS = [
 
 export const RANDOM_NAMES = ['Noob', 'Chaos', 'Pom', 'Kid', 'Jub', 'Bibi', 'Mona', 'Tao'];
 
-// บอทจำลอง (3 ตัว — เติมเฉพาะตอนเดี่ยวโหมด) → Colyseus จะแทนด้วยผู้เล่นจริง
-export const BOTS = [
-  { name: 'Kiki',  emoji: '😄', color: '#f97316', pattern: 'dot',    wpm: 32, acc: 0.97 },
-  { name: 'Pingu', emoji: '🤓', color: '#6366f1', pattern: 'dot',    wpm: 45, acc: 0.92 },
-  { name: 'Nova',  emoji: '🥳', color: '#f43f5e', pattern: 'star',   wpm: 36, acc: 0.95 },
-];
-
 // ── โหมดเกม: "พิมพ์เร็ว" แยกเป็น 3 รูปแบบด้านใน ──
 //   normal = ต่างคนต่างพิมพ์ 1 นาที | attack = ทุกคนสู้กันเอง (HP = เวลา) | team = แดง vs น้ำเงิน
 export const MODES = [

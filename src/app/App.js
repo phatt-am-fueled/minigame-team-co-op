@@ -12,7 +12,7 @@ import {
 import { ScreenManager, toast, confetti } from './ui.js';
 import * as S from './screens.js';
 const { bossCanvasEl, ensureBossCanvas, syncBossCanvasSize } = S;
-import { WORDS, BOTS, ROUND, PRESETS, MODES, WORD_TIERS, DEFAULT_SETTINGS, BOSS_HP_CHOICES } from '../config/presets.js';
+import { WORDS, ROUND, PRESETS, MODES, WORD_TIERS, DEFAULT_SETTINGS, BOSS_HP_CHOICES } from '../config/presets.js';
 
 const scene = new THREE.Scene();
 // ฟ้ากราดิเอนต์เต็มจอ (ลึกกว่าเดิม)
@@ -156,7 +156,6 @@ let players = [];
 let me = {};                  // { id, host, spectator, ready }
 let roomCode = '';
 let round = null;
-let joinTimer = null;
 let hostStandMs = 0;
 let hostStanding = false;
 let settings = { ...DEFAULT_SETTINGS };  // โหมด/กติกา/เวลา ที่โฮสต์ตั้ง (CUSTOM panel)
@@ -466,17 +465,6 @@ function cameraView(mode) {
   controlsO.update();
 }
 
-// ── เพื่อนสร้างชื่อ ──
-function simJoinerName() {
-  const names = ['Noob', 'Chaos', 'Kid', 'Jub', 'Bibi', 'Mona', 'Tao', 'Goro', 'Momo', 'Sushi'];
-  const used = new Set(players.map((p) => p.name));
-  const free = names.filter((n) => !used.has(n));
-  return free.length ? free[0] : 'P' + players.length;
-}
-function simJoinerEmoji() {
-  return ['😄', '😁', '😂', '😊', '😉', '😍', '🥰', '😋', '🤗', '🥳'][players.length % 10];
-}
-
 // ── free-roam input ──
 const keys = new Set();
 
@@ -599,7 +587,7 @@ function renderCustomize(from = 'home') {
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
 
 function renderLobby(hostMode, keepCode = false) {
-  quietToHome(); // stop join sim + timers
+  quietToHome(); // reset timers/hooks
   phase = 'lobby';
   applyViewport();
   eatKeys();
@@ -632,11 +620,12 @@ function renderLobby(hostMode, keepCode = false) {
   hostStanding = false;
   if (hostMode) {
     if (!keepCode || !roomCode) roomCode = String(1000 + Math.floor(Math.random() * 9000));
-    me = { id: 'you', host: true, spectator: false, ready: false, name: profile.name };
-  } else {
-    me = { id: 'you', host: false, spectator: false, ready: false, name: profile.name };
-    if (!roomCode) roomCode = '1111';
+  } else if (!roomCode) {
+    roomCode = '1111';
   }
+  // ไม่มีบอท/ผู้เล่นจำลองในล็อบบี้: มีเพียงผู้เล่นจริงคนนี้ (ผู้เล่นคนเดียว = โฮสต์ของห้อง)
+  // หมายเหตุ: ยังไม่มี multiplayer server — เข้าห้องด้วยรหัสจะได้ห้องรหัสนั้นแต่ยังเล่นคนเดียว
+  me = { id: 'you', host: true, spectator: false, ready: false, name: profile.name };
   CAM.target.set(0, 0, 2.6);   // อ่าวเสี้ยว: กล้องก้ม 27.5° เห็นหน้าตัวละครชัด — ทะเล/เกาะ/ประภาคารติดขอบฟ้าด้านบน โซน READY ซ้าย · START/CUSTOM ขวา · วงผู้เล่นกลางล่าง
   CAM.zoom = 0.385;
   CAM.offset.set(0, CAM_OFFSET_Y, CAM_OFFSET_Z);
@@ -647,22 +636,12 @@ function renderLobby(hostMode, keepCode = false) {
       color: profile.color, emoji: profile.emoji, pattern: profile.pattern,
       faceTint: profile.faceTint,
       ready: false,
-    },
-    {
-      id: 'host', name: 'John', emoji: '😎', color: '#ef4444', pattern: 'stripe', faceTint: '#ffffff',
-      host: !hostMode, ready: false,
-      pos: hostMode
-        ? lobbySpawnSlot(11)
-        : { x: START_PAD.x, z: START_PAD.z },
+      team: 'A',
     },
   ];
-  players.forEach((p, i) => { p.team = i % 2 === 0 ? 'A' : 'B'; });
-  // join mode: จำลองว่า John (โฮสต์) เดินโซนเขียวเสร็จแล้ว
-  if (!hostMode) players[1].ready = true;
   upsertLobbyPlayers();
   cameraView('lobby');
   drawLobbyHud();
-  startJoinSim();
 }
 
 function upsertLobbyPlayers() {
@@ -698,68 +677,6 @@ function meFromProfile() {
     host: me.host,
     spectator: !!me.spectator,
   };
-}
-
-function startJoinSim() {
-  if (joinTimer) clearInterval(joinTimer);
-  let nth = 0;
-  joinTimer = setInterval(() => {
-    if (phase !== 'lobby') { clearInterval(joinTimer); joinTimer = null; return; }
-    // เติมให้ถึง 6 คน (รวม AI บางตัว) — เฉพาะ lobby เดี่ยวโหมด
-    if (players.length < 6) {
-      const isBot = players.length > 3 && Math.random() < 0.6;
-      const b = BOTS[players.length % BOTS.length];
-      const n = players.length;
-      const np = {
-        id: 'p' + n,
-        name: isBot ? b.name : simJoinerName(),
-        emoji: isBot ? b.emoji : simJoinerEmoji(),
-        color: b.color,
-        pattern: b.pattern,
-        host: false,
-        ready: false,   // เกิดกลางจอ (ไม่yset team อัตโนมัติ) แล้วค่อย "เดิน" เข้าแถบ READY เองเป็นระยะ
-        isBot,
-        wpm: b.wpm,
-        acc: b.acc,
-        team: players.length % 2 === 0 ? 'A' : 'B',
-        // ช่องเกิดแบบสองแถวโค้ง รองรับ 10+ คน (ไม่ทับกัน ไม่บังฉากโซน) — n=2 → ช่อง 1, n=3 → ช่อง 2, ...
-        pos: lobbySpawnSlot(Math.min(11, n - 1)),
-      };
-      players.push(np);
-      upsertPlayer(np, { x: np.pos.x, y: 0.02, z: np.pos.z });
-      if (!isBot) toast('👋 ' + np.name + ' เข้าห้อง!', 900);
-      drawLobbyHud();
-    } else {
-      clearInterval(joinTimer);
-      joinTimer = null;
-    }
-    // AI เดินไปโซนพร้อมเป็นระยะ (สำรวจ) — mark ready เมื่อเดินถึง
-    for (const p of players) {
-      if (p.id !== 'you' && p.id !== 'host' && !p.ready && Math.random() < 0.15) {
-        p.ready = true;
-        botWalkToReady(p);
-        drawLobbyHud();
-      }
-    }
-  }, 1200);
-}
-
-// AI เดินเข้าแถบ READY: โหมด team/boss → เข้าครึ่งของทีมตัวเอง (เรียงช่องเป็นคอลัมน์), โหมดอื่น → สุ่มในแถบ
-function botWalkToReady(p) {
-  const v = modeDef().variant;
-  let x, z;
-  if (v === 'team' || v === 'boss') {
-    const lane = p.team === 'B' ? 'B' : 'A';
-    const n = players.filter(q => q.id !== p.id && q.ready && q.isBot && inReadyZone(q.pos) && (q.team === 'B' ? 'B' : 'A') === lane).length;
-    const s = readyLaneSpot(lane, n);
-    x = s.x; z = s.z;
-  } else {
-    x = READY_ZONE.x + (Math.random() - 0.5) * (READY_ZONE.w - 1.1);
-    z = READY_ZONE.z + (Math.random() - 0.5) * (READY_ZONE.d - 1.1);
-  }
-  p.pos.x = x; p.pos.z = z;
-  const obj = playerObjs.get(p.id);
-  if (obj) obj.position.set(x, 0.02, z);
 }
 
 // ── เดิน: อัปเดตตำแหน่งผู้เล่นจากคีย์ (local) + follow ──
@@ -1012,21 +929,13 @@ function updateHostStand(dt) {
   if (phase !== 'lobby') return;
   lobbyElapsed += dt;
   const mp = players[0];
-  let ok = false;
-  if (me.host) {
-    // โฮสต์ต้องเดิน "พร้อม" (โซนเขียว) มาก่อนแล้วค่อยยืนจุดทอง 3 วิ
-    ok = !!mp && inStartPad(mp.pos) && mp.ready;
-  } else {
-    // join mode เดี่ยว: AI host (John) จำลองเดินไปยืนจุดทองเสร็จหลัง 2 วิ
-    // → ผู้เล่นมีเวลาวิ่งเข้าโซนเขียว ไม่งั้นเป็น spectator
-    ok = lobbyElapsed > 2;
-  }
+  // โฮสต์ (ผู้เล่นจริงคนเดียวของห้อง) ต้องเดินเข้า READY ให้พร้อมก่อน แล้วจึงยืนจุดทอง 3 วิ
+  const ok = me.host && !!mp && inStartPad(mp.pos) && mp.ready;
   if (ok) {
     hostStanding = true;
     hostStandMs += dt * 1000;
-    // ตัวเลขนับถอยหลังบนหัวโฮสต์ (จริง/จำลอง) 3→2→1 — อนิเมชัน scale ตามเหลือ
-    const hostId = me.host ? 'you' : 'host';
-    const hostObj = playerObjs.get(hostId);
+    // ตัวเลขนับถอยหลังบนหัวโฮสต์ 3→2→1 — อนิเมชัน scale ตามเหลือ
+    const hostObj = playerObjs.get('you');
     const remaining = Math.ceil((3000 - hostStandMs) / 1000);
     if (hostObj && pendingHostCount !== remaining) {
       pendingHostCount = remaining;
@@ -1037,8 +946,7 @@ function updateHostStand(dt) {
     if (hostStanding) { hostStandMs = 0; }
     hostStanding = false;
     if (pendingHostCount !== null) {
-      const hostId = me.host ? 'you' : 'host';
-      const hostObj = playerObjs.get(hostId);
+      const hostObj = playerObjs.get('you');
       if (hostObj) setHostCountBadge(hostObj, null);
       pendingHostCount = null;
     }
@@ -1670,7 +1578,6 @@ function beginGame() {
   if (phase !== 'lobby') return;
   hideModePanel();
   pendingHostCount = null;
-  if (joinTimer) { clearInterval(joinTimer); joinTimer = null; }
   quietToHome();
 
   // แบ่ง ready / spectator
@@ -1826,9 +1733,9 @@ function scoreCards() {
   return cards;
 }
 
-// ── หยุดสิ่งจำลองตอนออก ──
+// ── พักสถานะล็อบบี้/เกมตอนออกหน้า (จุดเรียกเดียวกันทุกทาง) ──
 function quietToHome() {
-  if (joinTimer) { clearInterval(joinTimer); joinTimer = null; }
+  // ไม่มีตัวจำลอง/join timer แล้ว — เก็บไว้เป็น hook กลางสำหรับ reset เพิ่มเติมในอนาคต
 }
 
 // ── resize ──
