@@ -1,0 +1,21 @@
+{
+  "name": "team-coop-game",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Browser 3D party minigames — Thai UI, desktop-first (Three.js + Vite)",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "three": "^0.170.0"
+  },
+  "devDependencies": {
+    "vite": "^6.0.0"
+  }
+}

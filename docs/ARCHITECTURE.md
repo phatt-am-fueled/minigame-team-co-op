@@ -1,0 +1,112 @@
+# Architecture — ภาพรวมระบบ
+
+เอกสารนี้สรุปว่าโค้ดแต่ละส่วนทำอะไร และรอบเกม (round) ไหลยังไง เพื่อให้ทีมเพิ่มฟีเจอร์/มินิเกมได้โดยไม่พังของเดิม
+
+## 1. ภาพรวม
+
+```text
+index.html
+  └─ src/main.js            import style.css + App.js
+       └─ src/app/App.js    "สมอง" ของเกม (state machine + 3D loop + wiring ทุกอย่าง)
+            ├─ config/presets.js        ข้อมูลตั้งต้น: MODES, WORD_TIERS, WORDS, ตัวละคร, บอท
+            ├─ game/world.js            ฉาก 3D: lobby, arena, podium
+            ├─ game/character3d.js      ตัวละคร chibi 3D + ป้ายชื่อ/มงกุฎ/ป้ายพร้อม
+            ├─ game/emoji-render.js     อีโมจิ → canvas texture
+            ├─ app/screens.js           หน้าจอ HTML ทั้งหมด (home, customize, lobby HUD, game HUD, results)
+            ├─ app/ui.js                helper: el(), ScreenManager, toast(), confetti()
+            └─ minigames/registry.js    variant → คลาส Round (TypingRound / AttackRound / BossRound)
+```
+
+**หลักคิดสำคัญ:** แยก 3 ชั้น
+| ชั้น | ไฟล์ | หน้าที่ |
+|---|---|---|
+| กติกาเกม (logic ล้วน ไม่แตะ DOM/3D) | `src/minigames/**` | คิดคะแนน/HP/เวลา/ผู้ชนะ ผ่าน `onEvent` |
+| นำเสนอ (DOM/HUD) | `src/app/screens.js` + `style.css` | วาดหน้าจอตาม `round` และ `gameState` |
+| โลก 3D + การเชื่อมทุกอย่าง | `src/app/App.js` + `src/game/**` | ฉาก ตัวละคร กล้อง effect และเรียกใช้ Round |
+
+## 2. State machine ใน App.js
+
+`phase` (หน้าจอหลัก):
+```text
+home ──► customize ──► lobby ──► game ──► results ──► lobby
+  └────► join ───────► customize
+```
+
+`gameState` (เฉพาะช่วง `phase === 'game'`):
+```text
+countdown (3.2 วิ) ──► playing ──► done (podium + ตารางคะแนน)
+```
+
+- `beginGame()` — อ่าน `modeDef().variant`, จัด ready/spectator, จัดทีม, วางตำแหน่งตัวละคร (`arenaPositions()` / `bossPositions()`), สร้าง `round = createRound(variant, …)` แล้วเข้า `countdown`
+- `animate()` — ทุกเฟรม: `round.tick(dt)` เมื่อ `playing` → เรียก `S.refreshHUD()` เป็นระยะ
+- event จาก Round (`onEvent(ev, data)`) → เข้า `handleAttackEvent()` หรือ `handleBossEvent()` → เล่น effect 3D (hit, projectile, burst), อัปเดต HUD, และจบรอบที่ event `done` (`onRoundDone` / `onBossDone`)
+- `setupResultsScene()` / `setupBossResultsScene()` → โพเดียม + กล้อง → กลับ lobby
+
+## 3. สัญญา (contract) ของ Round
+
+ทุกมินิเกมเป็นคลาส JavaScript ธรรมดา (ไม่ import Three.js / DOM) โครงขั้นต่ำ:
+
+```js
+export class ExampleRound {
+  constructor({ players, duration, onEvent }) {
+    this.kind = 'example';         // ใช้ใน screens.js (branch HUD) และ App.js
+    this.players = players;        // [{ id, name, isBot, wpm, acc, emoji, color, team? }]
+    this.onEvent = onEvent || (() => {});
+    this.state = 'idle';           // idle → playing → done
+    this.timeLeft = duration;
+  }
+  start() { this.state = 'playing'; }        // เรียกหลัง countdown จบ
+  tick(dt) { /* ลดเวลา/เดิน AI/เช็คจบ → เรียก onEvent(...) */ }
+  // รับ input ของผู้เล่นจริง (เรียกจาก App/screens) เช่น typeChar(id, ch), press(id, key)
+  // จบรอบ: this.results = [...]; this.state='done'; this.onEvent('done', { results });
+}
+```
+
+ดูตัวอย่างจริง: `src/minigames/typing/TypingRound.js` (เล็กสุด ~85 บรรทัด) · `AttackRound.js` · `boss/BossRound.js`  
+ดูโครงเริ่มต้น: `docs/examples/SampleRound.js`
+
+### event ที่มีอยู่
+| Round | event | ความหมาย |
+|---|---|---|
+| TypingRound | `char`, `word`, `done` | พิมพ์ถูก/ผิด, ครบคำ, จบรอบ (`{results}`) |
+| AttackRound | `pick`, `unpick`, `char`, `wrong`, `word`, `miss`, `heal`, `attack`, `damage`, `elim`, `lock`, `unlock`, `done` | ทุกอย่างเกี่ยวกับ HP/โจมตี/คัดออก; `done` ส่ง `{results, teams, teamWin}` |
+| BossRound | `mStart`, `mFail`, `bossHit`, `bossTelegraph`, `bossFiring`, `bossAttack`, `teamQuiz`, `teamQuizDone`, `done` | ภารกิจ/ดาเมจบอส/การโจมตีฝั่งหลบ; `done` ส่ง `{results, winner, bossHp, leftHp, …}` |
+
+## 4. `round` ที่ผูกกับ UI/3D (ข้อตกลงร่วม)
+- `round.kind` → `'typing' | 'attack' | 'boss'` (ใช้เลือกเลย์เอาต์ HUD ใน `screens.js` และเงื่อนไขใน `App.js`)
+- `round.players` — array ผู้เล่นพร้อม id เดียวกับ `players` ใน lobby (`'you'` = ผู้เล่นเครื่องนี้, `'host'` = โฮสต์, `p2…` = ตัวจำลอง)
+- `round.state`, `round.timeLeft`, `round.results`, `round.winner`, `round.teamsOut`, `round.teamWin`, `round.stats[id].score`
+- `scoreCards()` ใน App.js ใช้ `round.stats` / `round.players[].hp` วาดการ์ดคะแนนบน HUD
+
+## 5. ข้อมูลตั้งต้น — `src/config/presets.js`
+| export | ใช้ทำอะไร |
+|---|---|
+| `MODES` | รายการโหมดใน lobby/CUSTOM — `id`, `name`, `icon`, `color`, `durSec`, `desc`, `rules`, `variant`, `teams`, `teamNames`, `teamColors` |
+| `DEFAULT_SETTINGS` | ค่าเริ่มต้น: `modeId`, `teamRule`, `duration`, `bossHp` |
+| `WORD_TIERS`, `WORDS_BY_TIER`, `WORDS` | คำ 5 ระดับสำหรับ Attack/Team และคำโหมดปกติ |
+| `BOSS_HP_CHOICES` | ตัวเลือก HP บอสในแผง CUSTOM |
+| `PRESETS`, `EMOJI_CHOICES`, `COLOR_CHOICES`, `FACE_TINTS`, `PATTERNS`, `BOTS` | ตัวละคร/หน้าตา/บอทจำลอง |
+
+## 6. ฉาก 3D — `src/game/world.js`
+- `buildBooth()`, `buildLobby(mode, settings)`, `buildArena()`, `createResultPodium()`
+- **โซนในล็อบบี้:** `READY_ZONE {x:-7.5,z:1.35,w:5.2,d:9.3}` (ครึ่งบน A / ครึ่งล่าง B) · `START_PAD {x:8.15,z:-1.0,r:2.05}` · `MODE_ZONE {x:8.15,z:4.8,r:1.95}` · `SPAWN {0,10.55}`
+- `clampLobby(x,z)` จำกัดพื้นที่เดิน, `lobbySpawnSlot(i)` ช่องเกิด 12 ช่อง, `readyLaneOf(p)` → `'A'|'B'|null`
+- `rebuildLobbyModePanels(lobby, mode, settings)` อัปเดตแผ่น READY ตามโหมด (เขียว/แดง-น้ำเงิน/ฟ้า-แดง) โดยไม่สร้างฉากใหม่
+- ฉากโทนทะเล: อ่าวเสี้ยว `shoreZ(x)`, ท่าเรือไม้, เกาะ+ประภาคาร, เรือใบ, เมฆ, พระอาทิตย์, พร็อพชายหาด — กล้องล็อบบี้ก้ม 27.5° (`CAM_OFFSET_Y/Z` ใน App.js) เพื่อเห็นหน้าตัวละครชัดและให้เส้นขอบฟ้าติดขอบบน
+
+## 7. กล้อง/เลย์เอาต์
+- เดสก์ท็อปเท่านั้น: เวที 3D ซ้าย ~60% + แผงข้อมูลขวา 40% (`lobbyPanelW()` / `applyViewport()` ใน App.js)
+- `perspCam` = กล้องเกม (lobby/arena/podium สลับด้วย `cameraView()`), `camera` อื่น ๆ สำหรับร้านแต่งตัว (`booth`)
+- โหมด boss ใช้ scissor แบ่งจอ 2 วิวซ้าย/ขวา (`applyBossCameras()`)
+
+## 8. Debug hook — `window.__gameDebug`
+ใช้ใน console/Playwright ตอนเทสต์ (ไม่ต้องแก้โค้ด):
+`phase`, `players`, `round`, `me`, `profile`, `settings`, `selectedTier`, `camInfo`, `camZoom`, `camTarget`, `bossSnap`
+• `setPhase(p)` • `setMode(id)` • `selectTier(id)` • `forceStart()` (เริ่มเกมทันที) • `finish()` / `bossLose()` / `bossSetHp(n)` • `tp(x,z)` (ย้ายตัวเรา) • `project(idOrObj)` (พิกัดจอ) • `preview*`
+
+## 9. ข้อจำกัดที่รู้อยู่ (หนี้ทางเทคนิค)
+- ยังไม่มี multiplayer server — `HostMode`, `joinTimer`, `BOTS` เป็นการจำลองในเครื่องเดียว (แผนต่อไป: แยก game-server เป็น Colyseus ตามที่ตกลงไว้; logic ใน Round class ออกแบบให้ย้ายไปรันฝั่ง server ได้ง่าย)
+- `App.js` ยังเป็นไฟล์ใหญ่ (~2,000 บรรทัด) รวมหลายหน้าที่ — เวลาแก้ควรหาหัวข้อ `// ──` ในไฟล์
+- `screens.js` เป็น DOM string/imperative ทั้งหมด (ไม่ใช้ framework) — รักษารูปแบบเดิม
+- โหมด `team`/`attack` ใช้ engine ร่วมกัน (`AttackRound`) ต่างกันที่ `teams` และ `rule`
+- ยังไม่มี unit test อัตโนมัติ — ใช้ checklist ใน `CONTRIBUTING.md` + `__gameDebug`
