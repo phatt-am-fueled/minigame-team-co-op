@@ -22,6 +22,9 @@ pnpm-debug.log*
 .cache/
 coverage/
 
+# vercel local link (.vercel/project.json — org/project ids)
+.vercel/
+
 # cloudflare worker (wrangler) local state / secrets
 .wrangler/
 .dev.vars
