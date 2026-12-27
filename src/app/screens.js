@@ -410,6 +410,32 @@ export function lobbyHud({ players, room, me, myReady = false, teamMode = false,
   howCard.append(howHead, howOl);
   scroll.appendChild(howCard);
 
+  // วิธีควบคุม (คอม + มือถือ)
+  const ctlCard = el('section', 'lp-card lp-ctl-card');
+  const ctlHead = el('div', 'lp-card-head');
+  ctlHead.append(el('span', 'lp-sticker lp-sticker-blue', 'ควบคุม'), el('span', 'lp-card-sub', 'CONTROLS'));
+  ctlCard.appendChild(ctlHead);
+  const ctlGrid = el('div', 'lp-ctl-grid');
+  const ctlRow = (tag, items) => {
+    const row = el('div', 'ctl-row');
+    row.appendChild(el('span', 'ctl-dev', tag));
+    for (const [keys, act] of items) {
+      const it = el('span', 'ctl-item');
+      for (const k of keys) it.appendChild(el('kbd', 'ctl-k', k));
+      it.appendChild(el('span', 'ctl-act', act));
+      row.appendChild(it);
+    }
+    ctlGrid.appendChild(row);
+  };
+  ctlRow('💻', [
+    [['W', 'A', 'S', 'D'], 'เดิน'], [['Space'], 'กระโดด'], [['ลากเมาส์'], 'เลื่อนกล้อง'], [['Q', 'E'], 'หมุนตัว'],
+  ]);
+  ctlRow('📱', [
+    [['🕹️ จอยซ้าย'], 'เดิน'], [['⤒'], 'กระโดด'], [['👆 ลากจอ'], 'เลื่อนกล้อง'],
+  ]);
+  ctlCard.appendChild(ctlGrid);
+  scroll.appendChild(ctlCard);
+
   // ผู้เล่น
   const team = el('section', 'lp-card team-list');
   team.appendChild(el('div', 'team-title', 'ผู้เล่น'));

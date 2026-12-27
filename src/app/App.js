@@ -767,9 +767,20 @@ function cameraView(mode) {
 
 // ── free-roam input ──
 const keys = new Set();
+// ใช้ e.code (ตำแหน่งปุ่มจริง) แทน e.key — เล่นได้แม้คีย์บอร์ดตั้งภาษาไทย (e.key จะเป็น 'ไ','ฟ','หว','ก' แทน wasd)
+const CODE_TOKEN = {
+  KeyW: 'w', KeyA: 'a', KeyS: 's', KeyD: 'd',
+  ArrowUp: 'arrowup', ArrowDown: 'arrowdown', ArrowLeft: 'arrowleft', ArrowRight: 'arrowright',
+  Space: ' ', KeyQ: 'q', KeyE: 'e', KeyM: 'm',
+};
+function keyToken(e) {
+  if (e.code && CODE_TOKEN[e.code]) return CODE_TOKEN[e.code];
+  const k = (e.key || '').toLowerCase();
+  return k === 'spacebar' ? ' ' : k;
+}
 
 window.addEventListener('keydown', (e) => {
-  const k = e.key.toLowerCase();
+  const k = keyToken(e);
   if (phase === 'lobby') {
     if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) {
       e.preventDefault();
@@ -788,10 +799,67 @@ window.addEventListener('keydown', (e) => {
   if (k === 'escape') onBackPressed();
 });
 window.addEventListener('keyup', (e) => {
-  keys.delete(e.key.toLowerCase());
+  keys.delete(keyToken(e));
 });
 
 function eatKeys() { keys.clear(); }
+
+// ── ปุ่มควบคุมบนจอ (มือถือ): จอยซ้ายเดิน + ปุ่มกระโดดขวา (วางในพื้นที่ฉาก 3D เหนือแผงเมนู) ──
+const joy = { active: false, id: null, x: 0, y: 0 };
+let padEl = null, padJoy = null, padKnob = null, padJump = null;
+function resetJoy() {
+  joy.active = false; joy.id = null; joy.x = 0; joy.y = 0;
+  if (padKnob) padKnob.style.transform = '';
+  if (padJoy) padJoy.classList.remove('drag');
+}
+function ensureLobbyPad() {
+  if (padEl) return padEl;
+  padEl = document.createElement('div');
+  padEl.className = 'lobby-pad';
+  padEl.innerHTML = '<div class="joy" aria-label="จอยเดิน"><div class="joy-knob"></div><span class="joy-ring"></span></div>'
+    + '<button type="button" class="jump-btn" aria-label="กระโดด"><b>⤒</b><span>กระโดด</span></button>';
+  document.body.appendChild(padEl);
+  padJoy = padEl.querySelector('.joy');
+  padKnob = padEl.querySelector('.joy-knob');
+  padJump = padEl.querySelector('.jump-btn');
+  const R = 42;
+  const setFromEvent = (e) => {
+    const r = padJoy.getBoundingClientRect();
+    const dx = e.clientX - (r.left + r.width / 2);
+    const dy = e.clientY - (r.top + r.height / 2);
+    const d = Math.hypot(dx, dy) || 1;
+    const k = Math.min(1, R / d);
+    const kx = dx * k, ky = dy * k;
+    padKnob.style.transform = 'translate(' + kx.toFixed(1) + 'px,' + ky.toFixed(1) + 'px)';
+    joy.x = kx / R; joy.y = ky / R;
+  };
+  padJoy.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    joy.active = true; joy.id = e.pointerId;
+    try { padJoy.setPointerCapture(e.pointerId); } catch {}
+    padJoy.classList.add('drag');
+    setFromEvent(e);
+  });
+  padJoy.addEventListener('pointermove', (e) => { if (joy.active && e.pointerId === joy.id) setFromEvent(e); });
+  const end = (e) => { if (joy.active && (!e || e.pointerId === joy.id)) resetJoy(); };
+  padJoy.addEventListener('pointerup', end);
+  padJoy.addEventListener('pointercancel', end);
+  padJoy.addEventListener('lostpointercapture', end);
+  padJump.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    const obj = playerObjs.get('you');
+    if (obj) { hopCharacter(obj); sfx.click(); }
+  });
+  return padEl;
+}
+function updateLobbyPad() {
+  const show = phase === 'lobby' && !lobbyStart && !lobbyIntro.active && isMobilePortrait();
+  if (!show && !padEl) return;
+  ensureLobbyPad();
+  const cur = padEl.classList.contains('on');
+  if (show !== cur) padEl.classList.toggle('on', show);
+  if (!show && joy.active) resetJoy();
+}
 
 function onBackPressed() {
   if (lobbyStart || boothAnim) return;   // กำลังนับถอยหลัง/กำลังเปลี่ยนฉาก — ปิดไม่ได้
@@ -1634,10 +1702,12 @@ function updateWalk(dt) {
   if (keys.has('s') || keys.has('arrowdown')) { mvZ += 1; }
   if (keys.has('d') || keys.has('arrowright')) { mvX += 1; }
   if (keys.has('a') || keys.has('arrowleft')) { mvX -= 1; }
+  if (joy.active) { mvX += joy.x; mvZ += joy.y; }   // จอยมือถือ (Analog: กดเบาเดินช้า กดสุดเดินเต็ม)
   if (mvX !== 0 || mvZ !== 0) {
-    const len = Math.hypot(mvX, mvZ);
-    const dx2 = (mvX / len) * w;
-    const dz2 = (mvZ / len) * w;
+    let len = Math.hypot(mvX, mvZ);
+    if (len > 1) { mvX /= len; mvZ /= len; len = 1; }
+    const dx2 = mvX * w;
+    const dz2 = mvZ * w;
     mp.pos.x += dx2 * dt;
     mp.pos.z += dz2 * dt;
     const c = clampLobby(mp.pos.x, mp.pos.z);
@@ -2997,6 +3067,7 @@ function animate() {
   if (boothAnim) updateBoothTween(dt);
   if (lobbyIntro.active) updateLobbyIntro(dt);
   if (homeIntro.active) updateHomeIntro(dt);
+  updateLobbyPad();
   if (!boothAnim && (phase === 'home' || phase === 'join' || phase === 'customize')) {
     const kb = Math.min(1, dt * 12);
     boothView.pan += (boothView.panT - boothView.pan) * kb;
