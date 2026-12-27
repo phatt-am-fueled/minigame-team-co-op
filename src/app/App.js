@@ -259,7 +259,7 @@ function setPreview(profileObj, offX = 0) {
   charHolder.add(previewChar);
 }
 
-function refreshPreviewStage() {
+function refreshPreviewStage(resetRot = true) {
   if (!previewChar) return;
   const c = previewChar;
   c.userData.previewSpinV = 0;
@@ -267,7 +267,7 @@ function refreshPreviewStage() {
   const u = c.userData;
   u.hop.y = 0; u.hop.vy = 0; u.landT = 0; u.airFactor = 0;
   u.armL.rotation.x = -0.15; u.armR.rotation.x = -0.15;
-  c.rotation.set(0, 0, 0);
+  if (resetRot) c.rotation.set(0, 0, 0);
   c.position.set(phase === 'customize' ? -1.25 : -1.3, 0.02, 0);
   if (u.nametag) u.nametag.scale.set(3.2 * (u.ntBoost || 1), 0.8 * (u.ntBoost || 1), 1);
 }
@@ -615,7 +615,11 @@ function renderCustomize(from = 'home') {
       const nameOnly = keys.length === 1 && keys[0] === 'name';
       profile = { ...profile, ...patch };
       if (nameOnly && previewChar) setCharacterName(previewChar, profile.name);
-      else setPreview(profile, -1.5);
+      else {
+        const rot = previewChar ? previewChar.rotation.y : 0;
+        setPreview(profile, -1.5);
+        if (previewChar) previewChar.rotation.y = rot;
+      }
       const btn = document.querySelector('.custom-panel .confirm-btn');
       if (btn) btn.disabled = !profile.name;
     },

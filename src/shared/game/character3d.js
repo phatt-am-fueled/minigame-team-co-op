@@ -119,33 +119,69 @@ function starShape(points = 5, outer = 0.16, inner = 0.075) {
   return sh;
 }
 
-function addPattern(group, pattern) {
+// ลายลำตัว: ติดผิวจริงแนบรอบตัว+แขน+ขา (มองเห็นได้จากมุมข้าง/หลังเหมือนด้านหน้า)
+function addPattern(group, pattern, headRef = null) {
+  if (headRef) group.userData.head = headRef;
+  if (pattern === 'solid' || !pattern) return;
+  const dirs = [
+    { az: 0 }, { az: Math.PI * 0.5 }, { az: -Math.PI * 0.5 }, { az: Math.PI },
+  ];
+  const col = pattern === 'stripe' ? '#ffffff' : pattern === 'dot' ? '#f8fafc' : '#fbbf24';
   if (pattern === 'stripe') {
-    const stripe = new THREE.Mesh(
-      new THREE.TorusGeometry(0.5, 0.085, 10, 28),
-      makeToon('#ffffff')
-    );
-    stripe.rotation.x = Math.PI / 2;
-    stripe.position.y = 0.74;
-    stripe.castShadow = true;
-    group.add(stripe);
-  } else if (pattern === 'dot') {
-    const dotGeom = new THREE.SphereGeometry(0.095, 12, 10);
-    for (const y of [0.5, 0.72, 0.92]) {
-      const d = new THREE.Mesh(dotGeom, makeToon('#f8fafc'));
-      const r = 0.5 - Math.abs(y - 0.68) * 0.25;
-      d.position.set(0, y, r - 0.02);
-      d.scale.set(1, 1, 0.35);
-      d.castShadow = true;
-      group.add(d);
+    const mat = makeToon(col);
+    const armRim = makeToon(col);
+    for (const d of dirs) {
+      for (let h = 0; h < 2; h++) {
+        const band = new THREE.Mesh(new THREE.TorusGeometry(0.505 + h * 0.05, 0.035, 10, 40), mat);
+        band.rotation.x = Math.PI / 2;
+        band.position.set(Math.sin(d.az) * 0.008, 0.62 + h * 0.13, Math.cos(d.az) * 0.008);
+        band.castShadow = true;
+        group.add(band);
+      }
+      const rib = new THREE.Mesh(new THREE.TorusGeometry(0.505, 0.034, 8, 30), armRim);
+      rib.rotation.x = Math.PI / 2;
+      rib.position.set(Math.sin(d.az) * 0.008, 0.95, Math.cos(d.az) * 0.008);
+      rib.castShadow = true;
+      group.add(rib);
     }
+    const sleeveMat = makeToon(col);
+    const armSleeve = (sx) => {
+      const sleeve = new THREE.Mesh(new THREE.TorusGeometry(0.135, 0.03, 8, 20), sleeveMat);
+      sleeve.position.set(0, -0.055, 0);
+      sleeve.castShadow = true;
+      const arm = group.children.find((c) => c.type === 'Mesh' && c.geometry && c.geometry.type === 'CapsuleGeometry' && Math.abs(c.position.x - sx * 0.64) < 0.01 && c.position.y > 0.85);
+      if (arm) arm.add(sleeve);
+    };
+    armSleeve(-1); armSleeve(1);
+  } else if (pattern === 'dot') {
+    const dotG = new THREE.SphereGeometry(0.085, 12, 10);
+    for (const d of dirs) {
+      for (const y of [0.5, 0.68, 0.86]) {
+        const size = Math.max(0.55, 1 - Math.abs(y - 0.68) * 0.55);
+        const dd = new THREE.Mesh(dotG, makeToon(col));
+        dd.position.set(Math.sin(d.az) * 0.42 * size, y, Math.cos(d.az) * 0.42 * size);
+        dd.scale.set(size, size, 0.38);
+        dd.castShadow = true;
+        group.add(dd);
+      }
+    }
+    const dotLeg = new THREE.Mesh(dotG, makeToon(col));
+    dotLeg.position.set(0, 0.18, 0.17);
+    dotLeg.scale.set(0.8, 0.8, 0.34);
+    dotLeg.castShadow = true;
+    group.add(dotLeg);
   } else if (pattern === 'star') {
-    const star = new THREE.Mesh(
-      new THREE.ShapeGeometry(starShape(5, 0.2, 0.09), 20),
-      new THREE.MeshBasicMaterial({ color: '#fbbf24', side: THREE.DoubleSide, fog: false })
-    );
-    star.position.set(0, 0.82, 0.5);
-    group.add(star);
+    const starM = new THREE.MeshBasicMaterial({ color: col, side: THREE.DoubleSide, fog: false });
+    for (const d of dirs) {
+      const st = new THREE.Mesh(new THREE.ShapeGeometry(starShape(5, 0.14, 0.06), 20), starM);
+      st.position.set(Math.sin(d.az) * 0.49, 0.78, Math.cos(d.az) * 0.49);
+      st.lookAt(Math.sin(d.az) * 3, 0.78, Math.cos(d.az) * 3);
+      group.add(st);
+      const sm = new THREE.Mesh(new THREE.ShapeGeometry(starShape(5, 0.07, 0.03), 16), starM);
+      sm.position.set(Math.sin(d.az) * 0.49, 0.52, Math.cos(d.az) * 0.49);
+      sm.lookAt(Math.sin(d.az) * 3, 0.52, Math.cos(d.az) * 3);
+      group.add(sm);
+    }
   }
 }
 
@@ -367,7 +403,7 @@ export function createCharacter({ color: bodyColor, emoji, name, pattern = 'soli
   ahogeTip.position.set(0.07, 2.65, 0);
   group.add(ahogeTip);
 
-  addPattern(group, pattern);
+  addPattern(group, pattern, head);
 
   // หน้าบนผิวหัว (อีโมจิสีเข้มตามสีตัว หรือสีที่เลือก)
   setFaceShell(group, { emoji, tint: faceTint, bodyColor });
@@ -548,6 +584,20 @@ export function setBaseY(group, y) {
 }
 
 // กระโดด — โดดได้เฉพาะตอนยืนพื้น (กันโดดกลางอากาศ)
+export function removePattern(group) {
+  const u = group.userData;
+  if (!u || !u.patternParts) return;
+  const head = u.head;
+  for (const part of u.patternParts) part.parent?.remove(part);
+  if (head) {
+    for (let i = head.children.length - 1; i >= 0; i--) {
+      const c = head.children[i];
+      if (c.userData && c.userData.isPat) head.remove(c);
+    }
+  }
+  u.patternParts = [];
+}
+
 export function hopCharacter(group, airFactor = 0) {
   if (group.userData.ghost) return;
   const h = group.userData.hop;

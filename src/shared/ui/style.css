@@ -355,11 +355,18 @@ button:active { transform: scale(.96); }
 .confirm-btn:hover:not(:disabled) { transform: translateY(-2px); filter: brightness(1.06); box-shadow: 0 9px 0 #0d9488 !important; }
 .confirm-btn:disabled { background: #cbd5e1 !important; color: #64748b !important; box-shadow: 0 7px 0 #94a3b8 !important; opacity: 1; }
 
+@media (max-width: 1280px) {
+  .custom-wrap { grid-template-columns: 41fr 59fr; gap: 1.2vw; }
+  .custom-panel { padding: 14px 14px 16px; }
+  .emoji-grid { grid-template-columns: repeat(4, 1fr); gap: 7px; }
+  .emoji-btn img { width: 64%; height: 64%; }
+  .custom-nametag input { width: 12ch; }
+}
 @media (max-width: 900px) {
   .custom-wrap { grid-template-columns: 1fr; grid-template-rows: 42vh 1fr; gap: 8px; }
   .custom-stage { height: 42vh; }
+  .custom-pane { max-height: 30vh; }
 }
-
 /* ── ลอบบี้: Bold & Vibrant Neo-Brutalist — panel ข้อมูล 40% ขวา (desktop) ── */
 .lobby-hud {
   position: absolute; left: 0; top: 0; right: 0; bottom: 0;
