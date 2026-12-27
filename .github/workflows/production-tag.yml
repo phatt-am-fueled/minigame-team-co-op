@@ -1,0 +1,36 @@
+name: Production tag deployment
+
+# deploy production เฉพาะเมื่อ push tag ขึ้นต้นด้วย v (เช่น v1.0.0)
+# - Vercel Git integration ถูกปิด auto-deploy ผ่าน vercel.json (git.deploymentEnabled: false)
+# - ต้องตั้ง secrets: VERCEL_TOKEN, VERCEL_ORG_ID, VERCEL_PROJECT_ID
+
+env:
+  VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+  VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+  VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+jobs:
+  deploy-production:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - name: Install Vercel CLI
+        run: npm install --global vercel@latest
+      - name: Pull Vercel environment information
+        run: vercel pull --yes --environment=production
+      - name: Build project artifacts
+        run: vercel build --prod
+      - name: Deploy project artifacts to Vercel
+        run: vercel deploy --prebuilt --prod

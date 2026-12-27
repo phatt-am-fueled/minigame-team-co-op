@@ -72,6 +72,21 @@ docs: explain round contract for new minigames
 - ผู้รีวิวเน้น: กติกาเกมอยู่ใน Round หรือไม่ · ไม่กระทบโหมดอื่น · UI ภาษาไทย/สไตล์ตรงกัน · ประสิทธิภาพยังลื่น (10+ ตัวละคร)
 - ควรมีผู้อนุมัติอย่างน้อย 1 คนก่อน merge (squash merge แนะนำ)
 
+## 8. Branch protection & Release (tag)
+
+- `main` ถูก protect (ruleset): **ต้องเปิด Pull Request เข้า `main` เท่านั้น** — push ตรง/force push/ลบ branch ไม่ได้
+- PR ต้องผ่าน build และレビュー (ขอ 0 approval สำหรับ repo เดี่ยว; ถ้าทีมใหญ่ขึ้นเพิ่ม required approvals ได้ที่ Settings → Rules)
+- **Vercel deploy production เฉพาะ tag** ขึ้นต้นด้วย `v` (เช่น `v1.2.0`) — merge PR เข้า `main` แล้วยังไม่อัปเว็บจนกว่าจะ push tag:
+
+```bash
+git checkout main && git pull
+git tag v1.2.0
+git push origin v1.2.0   # → GitHub Actions "Production tag deployment" → Vercel production
+```
+
+- ต้องมี secrets ใน GitHub Actions: `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID` (ดู README)
+- Worker (PartyServer) แยกต่างหาก: `npm run party:deploy` เมื่อแก้ `server/index.js`
+
 ## 8. ต้องการความช่วยเหลือ
 - อ่าน `docs/ARCHITECTURE.md` ก่อนถาม
 - เปิด issue ใน repo (อธิบายอาการ/ขั้นตอนทำให้เกิด/ภาพหน้าจอถ้ามี)
