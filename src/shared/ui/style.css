@@ -228,6 +228,7 @@ button:active { transform: scale(.96); }
 .dice-btn:hover { transform: translateY(-2px) scale(1.05); }
 .dice-btn.busy { animation: diceSpin .55s ease; }
 @keyframes diceSpin { 0% { transform: rotate(0) scale(1); } 60% { transform: rotate(360deg) scale(1.15); } 100% { transform: rotate(360deg) scale(1); } }
+.custom-pane { position: relative; }
 .custom-dock {
   position: absolute; left: 50%; bottom: 8%;
   transform: translateX(-50%);
@@ -317,6 +318,9 @@ button:active { transform: scale(.96); }
 }
 
 .swatch-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; width: 100%; }
+@media (max-width: 1280px) {
+  .custom-pane .swatch-grid { grid-template-columns: repeat(5, 1fr); }
+}
 .swatch {
   aspect-ratio: 1; width: 100%;
   border-radius: 50%;
