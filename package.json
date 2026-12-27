@@ -1,0 +1,25 @@
+{
+  "name": "team-coop-game",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Browser 3D party minigames — Thai UI, desktop-first (Three.js + Vite)",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "party:dev": "wrangler dev -c wrangler.jsonc --port 8787",
+    "party:deploy": "wrangler deploy -c wrangler.jsonc"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "three": "^0.170.0"
+  },
+  "devDependencies": {
+    "partyserver": "^0.5.10",
+    "vite": "^6.0.0",
+    "wrangler": "^4.177.0"
+  }
+}

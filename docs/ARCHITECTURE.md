@@ -1,0 +1,170 @@
+# Architecture — ภาพรวมระบบ
+
+เอกสารนี้สรุปว่าโค้ดแต่ละส่วนทำอะไร และรอบเกม (round) ไหลยังไง เพื่อให้ทีมเพิ่มฟีเจอร์/มินิเกมได้โดยไม่พังของเดิม
+
+## 1. ภาพรวม
+
+```text
+index.html
+  └─ src/main.js            import style.css + App.js
+       └─ src/app/App.js    "สมอง" ของเกม (state machine + 3D loop + wiring ทุกอย่าง)
+            ├─ config/presets.js        ข้อมูลตั้งต้น: MODES, WORD_TIERS, WORDS, ตัวละคร, DEFAULT_SETTINGS
+            ├─ game/world.js            ฉาก 3D: lobby, arena, podium
+            ├─ game/character3d.js      ตัวละคร chibi 3D + ป้ายชื่อ/มงกุฎ/ป้ายพร้อม + ทา texture ลายผิว
+            ├─ game/emoji-render.js     อีโมจิ → canvas texture
+            ├─ game/skinPatterns.js     ลายผิว 26 แบบ (procedural canvas tile) + dataURL ตัวอย่าง
+            ├─ app/screens.js           หน้าจอ HTML ทั้งหมด (home, customize, lobby HUD, game HUD, results)
+            ├─ app/ui.js                helper: el(), ScreenManager, toast(), confetti()
+            └─ minigames/registry.js    variant → คลาส Round (TypingRound / AttackRound / BossRound)
+```
+
+**หลักคิดสำคัญ:** แยก 3 ชั้น
+| ชั้น | ไฟล์ | หน้าที่ |
+|---|---|---|
+| กติกาเกม (logic ล้วน ไม่แตะ DOM/3D) | `src/minigame/**` | คิดคะแนน/HP/เวลา/ผู้ชนะ ผ่าน `onEvent` |
+| นำเสนอ (DOM/HUD) | `src/app/screens.js` + `style.css` | วาดหน้าจอตาม `round` และ `gameState` |
+| โลก 3D + การเชื่อมทุกอย่าง | `src/app/App.js` + `src/game/**` | ฉาก ตัวละคร กล้อง effect และเรียกใช้ Round |
+
+## 2. State machine ใน App.js
+
+`phase` (หน้าจอหลัก):
+```text
+home ──► customize ──► lobby ──► game ──► results ──► lobby
+  └────► join ───────► customize
+```
+
+`gameState` (เฉพาะช่วง `phase === 'game'`):
+```text
+countdown (3.2 วิ) ──► playing ──► done (podium + ตารางคะแนน)
+```
+
+- `beginGame()` — อ่าน `modeDef().variant`, จัด ready/spectator, จัดทีม, วางตำแหน่งตัวละคร (`arenaPositions()` / `bossPositions()`), สร้าง `round = createRound(variant, …)` แล้วเข้า `countdown`
+- `animate()` — ทุกเฟรม: `round.tick(dt)` เมื่อ `playing` → เรียก `S.refreshHUD()` เป็นระยะ
+- event จาก Round (`onEvent(ev, data)`) → เข้า `handleAttackEvent()` หรือ `handleBossEvent()` → เล่น effect 3D (hit, projectile, burst), อัปเดต HUD, และจบรอบที่ event `done` (`onRoundDone` / `onBossDone`)
+- `setupResultsScene()` / `setupBossResultsScene()` → โพเดียม + กล้อง → กลับ lobby
+
+## 3. สัญญา (contract) ของ Round
+
+ทุกมินิเกมเป็นคลาส JavaScript ธรรมดา (ไม่ import Three.js / DOM) โครงขั้นต่ำ:
+
+```js
+export class ExampleRound {
+  constructor({ players, duration, onEvent }) {
+    this.kind = 'example';         // ใช้ใน screens.js (branch HUD) และ App.js
+    this.players = players;        // [{ id, name, isBot, wpm, acc, emoji, color, team? }]
+    this.onEvent = onEvent || (() => {});
+    this.state = 'idle';           // idle → playing → done
+    this.timeLeft = duration;
+  }
+  start() { this.state = 'playing'; }        // เรียกหลัง countdown จบ
+  tick(dt) { /* ลดเวลา/เดิน AI/เช็คจบ → เรียก onEvent(...) */ }
+  // รับ input ของผู้เล่นจริง (เรียกจาก App/screens) เช่น typeChar(id, ch), press(id, key)
+  // จบรอบ: this.results = [...]; this.state='done'; this.onEvent('done', { results });
+}
+```
+
+ดูตัวอย่างจริง: `src/minigame/typing/TypingRound.js` (เล็กสุด ~85 บรรทัด) · `AttackRound.js` · `boss/BossRound.js`  
+ดูโครงเริ่มต้น: `docs/examples/SampleRound.js`
+
+### event ที่มีอยู่
+| Round | event | ความหมาย |
+|---|---|---|
+| TypingRound | `char`, `word`, `done` | พิมพ์ถูก/ผิด, ครบคำ, จบรอบ (`{results}`) |
+| AttackRound | `pick`, `unpick`, `char`, `wrong`, `word`, `miss`, `heal`, `attack`, `damage`, `elim`, `lock`, `unlock`, `done` | ทุกอย่างเกี่ยวกับ HP/โจมตี/คัดออก; `done` ส่ง `{results, teams, teamWin}` |
+| BossRound | `mStart`, `mFail`, `bossHit`, `bossTelegraph`, `bossFiring`, `bossAttack`, `teamQuiz`, `teamQuizDone`, `done` | ภารกิจ/ดาเมจบอส/การโจมตีฝั่งหลบ; `done` ส่ง `{results, winner, bossHp, leftHp, …}` |
+
+## 4. `round` ที่ผูกกับ UI/3D (ข้อตกลงร่วม)
+- `round.kind` → `'typing' | 'attack' | 'boss'` (ใช้เลือกเลย์เอาต์ HUD ใน `screens.js` และเงื่อนไขใน `App.js`)
+- `round.players` — array ผู้เล่นพร้อม id เดียวกับ `players` ใน lobby (`'you'` = ผู้เล่นเครื่องนี้/โฮสต์; ล็อบบี้ปัจจุบันมีผู้เล่นจริงเพียงคนเดียว ไม่มีบอท)
+- `round.state`, `round.timeLeft`, `round.results`, `round.winner`, `round.teamsOut`, `round.teamWin`, `round.stats[id].score`
+- `scoreCards()` ใน App.js ใช้ `round.stats` / `round.players[].hp` วาดการ์ดคะแนนบน HUD
+
+## 5. ข้อมูลตั้งต้น — `src/shared/config/presets.js`
+| export | ใช้ทำอะไร |
+|---|---|
+| `TOP_MODES` | โหมดหลัก 2 โหมด: `typing` (พิมพ์เร็ว — มีโหมดย่อย) · `boss` (Fight Boss — โหมดแยก) |
+| `MODES` | รายการโหมด/โหมดย่อย — `id` (normal/attack/team/boss เดิม), `group` (`typing`/`boss`), `name` (ปกติ/Deadmatch/Team Fight/Fight Boss), `icon`, `color`, `durSec`, `desc`, `rules`, `variant`, `teams`, `teamNames`, `teamColors`; helper `topModeOf(mode)`, `modeLabel(mode)` |
+| `DEFAULT_SETTINGS` | ค่าเริ่มต้น: `modeId`, `teamRule`, `duration`, `bossHp` |
+| `WORD_TIERS`, `WORDS_BY_TIER`, `WORDS` | คำ 5 ระดับสำหรับ Attack/Team และคำโหมดปกติ |
+| `BOSS_HP_CHOICES` | ตัวเลือก HP บอสในแผง CUSTOM |
+| `PRESETS`, `EMOJI_CHOICES`, `COLOR_CHOICES`, `FACE_TINTS`, `PATTERNS` | ตัวละคร/หน้าตาเริ่มต้น — `EMOJI_CHOICES` 31 หน้า (3 หมวด), `FACE_TINTS` 12 สี, `PATTERNS` = `SKIN_PATTERNS` 26 ลาย (texture ทาบหัว/ตัว/แขน/ขา ผ่าน `bodyMat.map`+`legMat.map`) |
+
+## 6. ฉาก 3D — `src/shared/game/world.js`
+- `buildBooth()`, `buildLobby(mode, settings)`, `buildArena()`, `createResultPodium()`
+- **โซนในล็อบบี้:** `READY_ZONE {x:0,z:2.0,w:11.4,d:6.4}` + `READY_CHAMFER 1.8` → **ลานไม้แปดเหลี่ยมขอบมน (Circular Beach Deck v9)** กลางเกาะ (โหมดทีม/บอสแบ่งซ้าย A / ขวา B ด้วยตาข่ายกลางลาน x = 0) · `inReadyZone` ตรวจเป็นรูปแปดเหลี่ยม (มุมเฉียงพ้นเขต) · สล็อตเกิด `SPAWN_SLOTS` z≈10.55–11.15 บนทรายหน้าลาน · ไม่มีแผ่น START/CUSTOM บนหาด (อยู่บนแผงขวาทั้งหมด)
+- `clampLobby(x,z)` จำกัดพื้นที่เดิน, `lobbySpawnSlot(i)` ช่องเกิด 12 ช่อง, `readyLaneOf(p)` → `'A'|'B'|null` (ซ้าย/ขวาของตาข่ายกลางลาน), `readyLaneSpot(lane,k)` → ช่องยืน 2×5 ต่อฝั่ง · รั้วเชือกเสาหลายต้นรอบขอบลานกว้าง (เว้นช่องทางเข้าหน้ากลาง 3.8 ยูนิต) · ready เป็นแบบเรียลไทม์ (ยืนบนลาน = พร้อม, เดินออก = หลุดทันที)
+- `rebuildLobbyModePanels(lobby, mode, settings)` → `rebuildReadyZone` อัปเดต **มงกุฎจาง + แถบไฟนีออน + ตาข่าย/ป้าย/ธง** บนลาน READY ตามโหมด (เขียวมินต์ #2BFFD0 / ซ้ายแดง-ขวาน้ำเงิน / ซ้ายฟ้า-ขวาแดง) โดยไม่สร้างฉากใหม่ — **ไม่มีตัวหนังสือดำกลางพื้นและไม่มีป้ายไม้ตั้งพื้นข้างลานแล้ว** — แสดงคำโหมดบน **แผ่นป้ายพื้นเข้มแบบ hero card** (`readyDeckPlateTexture`: rounded rect #1b2730→#0B0B12 + accent glow/shadow + accent border 13px + inner white line + grid จาง, plane กว้าง w×ลึก w×0.625 ที่ y .074) ซ้อนด้วยคำตัวหนังสือขาวสว่างเรืองแสง (`readyDeckLabelTexture`: มงกุฎขาว+ขอบ accent, ตัวอักษรขาว #fff ขอบ accent + shadowBlur accent, ขีด accent + ดาว 3 ดวง, plane กว้าง wl×ลึก wl×0.97 ที่ y .08 → ชดเชยกล้องก้มต่ำ): โหมดปกติ `READY` (แป้น 5.35 / คำ 4.45, สีเขียวมินต์), โหมดทีม/บอส `TEAM A` / `TEAM B` ครึ่งละชุด (แป้น 4.45 / คำ 3.5) — แทนป้ายไม้ `addWoodSign` ที่ลบออกจาก rebuildReadyZone; แถบไฟนีออน (`addNeon`: CatmullRom closed ตามขอบแปดเหลี่ยม + TubeGeometry แกน 0.048 สว่าง + ฮาโล additive 2 ชั้น) วิ่งรอบขอบในโหมดปกติ หรือครึ่งซ้าย/ขวาแยกสีในโหมดทีม/บอส; `setReadyZoneEnergy(lobby, readyCount)` (เรียกทุกเฟรมใน lobby loop) → `userData.readyEnergy 0..1` (count/3) ทำให้ `isReadyGlow` (นีออน + ออร่าใต้ลาน) สว่างขึ้นเมื่อมีคนยืนพร้อม; ธงเล็ก 2 ต้นด้านหลังลาน (x ±2.85, z RZ.z−hd−0.82)
+- **`buildReadyDeck` (v9):** ฐานExtrudeแปดเหลี่ยมเตี้ย (hw+0.26, top y .05) + แผ่นไม้ระแนง Extrude (hw 5.7, hd 3.2, chamfer 1.8, top y .06; `deckPlankTexture` โทนไม้ซีด #e6c79a..#f0d8b4, UV ระดับโลก repeat 1/7.4 × 1/3.2) + กรอบไม้ ShapeGeometry ring (y .068) + ขั้นบันได 2 ขั้นหน้า (z 5.6/5.94) + เสาไม้เตี้ย 10 ต้น (8 มุมแปดเหลี่ยม + 2 ข้างช่องเข้า x ±1.9) ราวเชือกป่าน TubeGeometry 9 ช่วง เปิดช่องเข้ากลาง 3.8 หน่วย; helper `readyOctagonPts`/`readyOctagonShape`
+- ฉากประกอบ: ลานไม้ + รั้วเชือก (`buildReadyDeck`), ท่าเรือกลางอ่าว + เรือสปีดโบ๊ทผูกท่า/เรือพาย, เรือหัวโทงฝั่งขวา, โขดหินมนขนาบท่าเรือ, โฟมคลื่นริมหาด, ร่ม/เก้าอี้/โต๊ะเครื่องดื่มริมซ้าย, ปาล์มเอน + ปราสาททราย/ผ้าเช็ดตัว/ลูกบอลริมขวา
+- ฉากโทนทะเล: อ่าวเสี้ยว `shoreZ(x)`, ท่าเรือไม้, เกาะ+ประภาคาร, เรือใบ, เมฆ, พระอาทิตย์, พร็อพชายหาด — กล้องล็อบบี้ก้ม 27.5° (`CAM_OFFSET_Y/Z` ใน App.js) เพื่อเห็นหน้าตัวละครชัดและให้เส้นขอบฟ้าติดขอบบน
+
+### 6.1 หน้าต่างแต่งตัว (customize v4 — ทรานซิชันลื่น + UI ลอยตามตัว)
+- **เข้า/ออก:** `renderCustomize(from)` เฟดหน้าเดิมออก → `startBoothTween(customBoothPose(), 0.62, showCustomizeScreen)` เลื่อนกล้อง ortho + ตัวละคร (previewChar ตัวเดิม) ไปจุดยืนหน้าแต่งตัว → ค่อยสร้างเมนู (`showCustomizeScreen`) พร้อม CSS animation; กด ✓ → `leaveCustomize()` เพิ่ม `.leaving` ให้เมนูเฟด → tween กลับ `homeBoothPose()` (0.5 วิ) → ค่อยเรียก `renderHome()` / `renderJoin()`. `boothAnim; leavingCustomize` กันกดซ้ำ/ESC ระหว่างเปลี่ยนฉาก
+- **กล้อง booth:** `cameraView('booth')` ตั้ง `orthoCam.zoom = 3` (บ้าน), `controlsO.minZoom = 1.2, maxZoom = 10`; `customBoothPose()` คำนวณ zoom ≈ (`0.48 × 2×FRUST / 3.2`), คง `previewX = 0` (ตัวละครยืนกลางแท่น) แล้วเลื่อน `target.x`/`camPos.x` ของกล้องให้พิกัดโลก x=0 ไปอยู่กึ่งกลางพื้นที่ว่างซ้ายของแผง (คำนวณจากความกว้างแผงจริง — ตรงกันทุกความกว้างจอ 1280→1920+)
+- **UI ลอยตามโมเดล (`updateCustomizeAnchors()` ทุกเฟรม):** project ตำแหน่ง previewChar ด้วยกล้อง → CSS vars บน `.screen.custom`: `--pv-x` (feet x / แถบแอคชั่น), `--pv-feet-y` (ใต้เท้า), `--pv-left`/`--pv-right` (ขอบซ้าย-ขวาตัว) ให้ `.dice-btn`, `.custom-dock` เกาะตำแหน่งจริง (ไม่ทับโมเดล); resize ระหว่างหน้าแต่งตัวจะ snap pose ใหม่
+- **ช่องชื่ออยู่ในหน้าต่างเมนู (`.custom-name-row` บนสุดของแผง ข้างแท็บ)** — พิมพ์แล้วป้ายชื่อ 3D เหนือหัวโมเดลอัปเดตตามทันที (ไม่มีป้าย HTML ลอยซ้อน) · **🎲 สุ่มลุค** อยู่ล่างซ้ายนอกโมเดล (สุ่ม emoji/color/faceTint/pattern + ตั้งชื่อสุ่มถ้ายังว่าง + หมุนโชว์ 360°) · **แถบแอคชั่นใต้เท้า:** ↺/↻ หมุน 45° แบบ smooth (`previewYawTarget`), กระโดด (`hopCharacter(previewChar, 0)` — ไม่สะสม tilt), ดีใจ (`celebrate` 1.5 วิ + กระโดดเบา ๆ), หมุนโชว์ (`previewYawAnim` 0→2π ease-out จบกลับทิศเดิม)
+- **แผงขวา 3 แท็บ:** ① ใบหน้า (preset 4 ชิป + emoji 31 แบบ การ์ดวงกลมพาสเทลตามสีเส้นหน้า, การ์ด selected เหลือง, tooltip ชื่ออารมณ์) ② สี (tint 12 + body 12 วงกลมแถวละ 6) ③ ลวดลาย (26 แบบ + ภาพตัวอย่างจาก `skinPatternDataURL(id, bodyColor)`)
+- เลือกของ → `onChange(patch)` → App `setPreview(profile, keepX)` (สร้างตัวละครใหม่ เก็บมุมหมุนเดิม + ซ่อน 3D nametag); `customizeScreen` เก็บ `cur` แล้ว `refresh()` วาดการ์ด/สวอชใหม่
+- **ลายผิว:** `applyPatternTexture(bodyMat, legMat, pattern, bodyColor)` ทา CanvasTexture (tile 512) บน `bodyMat` (หัว/ลำตัว/แขน/หู/จุก) + `legMat` (ขา) ผ่าน `bodyMat.map` / `legMat.map` ตาม `SKIN_PATTERN_REPEAT`
+
+### 6.2 ฉากหาด (& ลากกล้องได้ทุกหน้า)
+- **ฉาก lobby v7 — Tropical Atoll × Tiki Beach Festival (world.js):**
+  - เกาะเขตร้อนทรงกลมกลางทะเล 360°: `atollShape(scale)` สร้างเส้นรอบเกาะเรียบด้วย Catmull-Rom closed (ด้านหลังใช้ `shoreZ` เดิมให้ท่าเรือ/เรือ/ทุ่นเดิมเข้ากัน) → `buildAtollIsland` (ShapeGeometry ทราย + UV 0.055) และ `buildAtollOcean` (ผืนทะเล 420×420 vertex color เข้มไกล→ฟ้าใสใกล้ + แถบโฟม/น้ำตื้น 4 ชั้น `.isShoreFoam` เต้นจังหวะ + คลื่นเส้น foam 16 เส้น + ประกายน้ำ 42 จุด) — แทน sand plane + buildOcean เดิม
+  - `clampLobby`: เพิ่มวงรีกันตกขอบเกาะด้านหน้า/ข้าง (center z 3.4, RX 14.2, RZ 9.45) ทับบนกติกา shoreZ/pier funnel เดิม — spawn/ลาน READY/ทางเดินเดิมใช้ได้
+  - **จัดวางแบบ Negative Space 40% + พร็อพ 2 กลุ่ม + พาสเทล (v8):**
+  - **ด้านหน้า/กลางเวทีโล่ง:** เอา festival arch, คบเพลิง, เสาไฟ+ไฟประดับทางเข้า, ลูกโป่ง, เต็นท์, มุมปิกนิก/เสื่อ/กล่องเย็นกลางทาง, ร่มฟ้า/เก้าอี้ขวาหน้า และของกระจายตามขอบออกทั้งหมด — เหลือเพียงรอยเท้าจาง ๆ (`.addFootprints` opacity .24) จากจุดเกิดถึงบันได READY
+  - **กลุ่มซ้าย (8–10 นาฬิกา):** `addTikiBar(-8.9,8.25)` (หลังคาจาก cream/stripe, ไม้ไผ่โทนน้ำตาลอ่อน, ป้าย TIKI BAR ครีม) + `addCrateStack` + `addCooler` + `addUmbrella` ชมพูพาสเทล (-11.6,5.85) + `addDeckChair` 2 ตัว (ครีม/ฟ้าอ่อน) + `addDrinkTable` + ปาล์มคู่ด้านหลัง (-12.75,3.5 สูง / -11.75,4.05 เตี้ย) + พุ่มไม้ 2 จุด
+  - **กลุ่มขวา (2–4 นาฬิกา):** `addSurfRack(9.15,8.35)` บอร์ดพาสเทล (ฟ้า/ครีม/คอรัล) + `addBeachTowel` ฟ้า-ครีม + `addSandcastle` ทรายอมเบจ + `addBeachBag` ครีม + ลูกบอลพาสเทล + ปูโทนคอรัล + `addHammock` ลายพาสเทล + `addLifeguardTower` (หลังคาคอรัลอ่อน) + ปาล์มคู่ด้านหลัง (12.85,3.3 / 11.85,3.85) + พุ่มไม้ 2 จุด + ห่วงยางพาสเทลลอยน้ำ 2 อันข้างกลุ่ม (13.4,10.05 / 14.2,9.15)
+  - **ปาล์มบนเกาะเหลือ 4 ต้น (2 คู่):** ลบปาล์มหัวหาด 4 ต้นและปาล์มวงแหวน ±14.2 ออก — เปิดโล่งด้านหน้าและด้านหลังตรงท่าเรือ
+  - **ลด saturation:** พาเลตต์พาสเทล/เอิร์ธโทนใน helper: sandcastle (#ecd39a/#d9b77c), beach ball (#f1d68a/#e8a598), bunting 6 สีพาสเทล, hammock stripe 4 สีพาสเทล, lifeguard roof/flag (#e3a09a/#e8a598), Tiki bar wood/thatch/sign/stools, bar drinks, surf rack boards/sign/life-ring, crates, drink table, cooler (#9fc3d4), footprints (#b59a72 opacity .24) — สีสดเหลือเฉพาะลาน READY (มินต์/แดง-น้ำเงิน/ธง) และตัวละครผู้เล่น
+  - **ฉากหลังคงเดิม:** ท่าเรือ+เรือ+โขดหิน, ไลฟ์การ์ด, เปลญวน, เกาะไกล+ประภาคาร, เกาะเล็กในน้ำ 4 เกาะ, โฟม/ทะเล 360°
+
+- **booth (home/join/customize):** `buildBooth` มีชิ้นเล็กบนแท่น (ball/starfish/shell/bush) + กลุ่ม `boothBigDecor` (ปาล์ม/ลูกโป่ง/เซิร์ฟบอร์ด/เมฆ) แสดงทุกหน้า booth (`syncBoothDecor()` ตั้ง visible=true เสมอ — home/join/แต่งตัว); `animateLobbyLife(booth,...)` เรียกทุกเฟรมที่ booth.visible
+- **ลากกล้อง (มือถือ+เดสก์ท็อป) — เลื่อนซ้าย-ขวา + ก้มเงยเล็กน้อย "ไม่หมุนมุม/hันกล้อง":** `#ui > .lobby-hud/.screen.home/.screen.join/.screen.custom { pointer-events:none }` + แผง/ปุ่ม auto; CSS `canvas{touch-action:none}`; ใช้ pointer events ชุดเดียวบน `renderer.domElement` (mouse + touch + pinch), OrbitControls ปิดถาวร (`controlsO.enabled=false`, ไม่เรียก update)
+  - lobby: `lobbyView {pan,panT,tilt,tiltT}` — ลากซ้าย/ขวาเลื่อนกล้องขนานแกน X (`camX = lookAtX = CAM.target.x + pan`, clamp ±3.2 world, แปลง px→world ตาม zoom/ระยะ), ลากขึ้น/ลง tilt หมุน offset รอบแกน X (`±0.13 rad ≈ 7.5°`, สูตร y'=9cosθ−17.3sinθ · z'=9sinθ+17.3cosθ) → เงย/ก้มอย่างเดียว ไม่มี yaw; wheel เดิม + pinch ปรับ CAM.zoom (0.28–1.1); dblclick reset
+  - booth (home/join/customize): `boothView {pan,panT,tilt,tiltT,zoomMul}` ทับ base pose (`homeBoothPose` / `customBoothPose`) ใน `applyBoothUserView()` ทุกเฟรม: pan เลื่อน cam+target ตามเวกเตอร์ขวาในระนาบ XZ (clamp ±1.05 customize / ±2.2 home), tilt หมุน offset รอบแกนขวา ±0.11 rad ( เงย/ก้ม ไม่เปลี่ยน yaw), wheel/pinch ปรับ zoomMul 0.72–1.45; dblclick reset; `resetBoothView()` ทุกครั้งเข้า home/join/customize; anchors UI (`--pv-*`) อัปเดตตามกล้องที่เลื่อน
+- **โหมดหลัก/โหมดย่อย + คำอธิบายแยกกรอบ:** การ์ดโหมดเป็น **hero banner พื้นเข้ม** (radial accent + ink) ไอคอนเหลือง 62px + ชื่อโหมดหลักตัวใหญ่ขาว (พิมพ์เร็ว / Fight Boss) + `.lp-sub-badge` สี accent (ปกติ / Deadmatch / Team Fight; ซ่อนเมื่อ Boss) + ปุ่ม CUSTOM ขาว — ไม่มี kicker/meta/desc ใน hero; meta chips (`.lp-meta-row`) + คำอธิบาย (`.lp-desc-box`) + ข้อกติกา อยู่ในกรอบขาว "กติกา" ด้านล่างทั้งหมด; แผง CUSTOM: หัวข้อ "โหมดหลัก" (2 ปุ่ม: พิมพ์เร็ว / Fight Boss) → ถ้าเลือกพิมพ์เร็วโชว์ "โหมดย่อยของ 'พิมพ์เร็ว'" (ปกติ/Deadmatch/Team Fight) ถ้า Boss โชว์ `.mp-sub-note` ว่าเป็นโหมดแยก; capture overlay ใช้ `modeLabel(md)` + ไอคอนโหมดหลัก; id/variant เดิม (normal/attack/team/boss) คงไว้ทั้ง client/server/registry
+- **UI polish:** HOW TO เหลือ 3 ข้อสั้น (ขึ้นลาน/รอ START/พิมพ์ไว); รายชื่อผู้เล่นอยู่ใน `.team-rows` (grid 2 คอลัมน์, `max-height:180px` + scroll ภายในเกิน 6 แถว, แถวกระชับ 25px — ครบ 12 คน 6 แถวพอดีไม่ต้อง scroll ที่ 1440×900; มือถือ 180px scroll); `.row-dot` จุดสถานะ: เทา = ยังไม่พร้อม · พร้อม = เขียวสด `#4ade80` ขอบเข้ม + วงแหวนขาว + เรืองแสงเต้นจังหวะ `rowDotPulse`; การ์ดขอบเขียวเมื่อพร้อม; โหมด normal ใช้ไอคอน `Aa` (`.lp-hero-ico.is-glyph` พื้นเหลือง ตัวดำ); การ์ด/ระยะห่างใน `.lp-scroll` กระชับขึ้นเล็กน้อย
+
+### 6.3 Responsive มือถือแนวตั้ง (P0 — ≤820px portrait)
+- `isMobilePortrait()` = `innerWidth <= 820 && innerHeight > innerWidth`; `stageMetrics` ตัด canvas เฉพาะเวที: lobby สูง 42% จอ, customize สูง 38% จอ (เกมเดิมมี mobile แล้ว); `applyViewport` ตั้ง CSS var `--stage-h` เป็น px ของเวที
+- **Lobby:** `.lobby-panel` เป็น bottom sheet (`top: var(--stage-h); bottom:0; width:100%`) + `lp-head`/`.lp-modecard`/`.lp-card`/`.lp-action`/`.start-btn` ย่อขนาด, ซ่อน `.lp-how-card` (เหลือกดิกา+ผู้เล่น), `CAM.zoom` มือถือ 0.9 + `clampCamTarget` maxZ 4.1 (`syncLobbyMobileZoom()` ทั้งตอนเข้า lobby และ resize) → เห็นทั้งลาน READY และตัวผู้เล่นจุดเกิดเหนือแผง; ลากนิ้ว pan/tilt บนเวทีได้ (wpp คิดจาก canvas height)
+- **Customize:** `.custom-wrap` เป็น column `padding-top: var(--stage-h)` → `.custom-panel` เต็มกว้าง berada ใต้เวที (flex fill), `.custom-pane` scroll ภายใน, tabs 3 ช่อง, emoji 6 คอลัมน์ aspect 1, pattern 6 คอลัมน์ (img `height:auto` aspect 1 — แก้รูปยืด desktop ด้วย), swatch 6 คอลัมน์, confirm เต็มกว้าง; `.dice-btn` 62px, dock ย่อปุ่ม padding/font ให้กว้าง ≤390; `customBoothPose()` มือถือ: zoom 2.6, targetY = 0.5×halfH (เท้าที่ 75% ของเวที 321px), previewX 0; `updateCustomizeAnchors` ใช้ `renderer.domElement.clientWidth/Height` ไม่ใช่ innerWidth/Height; `boothPanLimit` มือถือ customize ±0.35, tilt ±0.055; `renderCustomize` เรียก `applyViewport()` เพื่อย่อ canvas เป็นเวทีก่อน tween
+- **Modal panels:** `@media (max-width:820px)` `.mode-panel` กลางจอ `left/top:50%`, กว้าง `100vw-20px`, max-height 86dvh, `mp-modes` 2 คอลัมน์, `mp-mode` แนวนอน, `mp-close` เต็มกว้าง, `ap-slider` เต็มกว้าง, `ap-toggle` ≥38px — ใช้ทั้ง CUSTOM และตั้งค่าเสียง
+- **ตรวจแล้ว:** 390×844 customize (canvas 390×321, panel y321..836, name row y333..373, dice 59..121×173..235, dock 15..375×251..293, confirm bottom 823, emoji 6 cols ~53px, pattern tile 54×67, no horizontal overflow), lobby (canvas 390×354, panel 354..844, start bottom 835, player visible above panel, ready state + green row dot, mode panel x10..380 w370, audio panel x10..380), start flow capture→playing ทำงาน; desktop 1440×900 ไม่เปลี่ยน (canvas 864×900/panel 576, custom panel 560, pattern 7 cols 59×59, stage-h ว่าง); 0 console errors
+
+## 7. กล้อง/เลย์เอาต์
+- เดสก์ท็อปเท่านั้น: เวที 3D ซ้าย ~60% + แผงข้อมูลขวา 40% (`lobbyPanelW()` / `applyViewport()` ใน App.js)
+- `perspCam` = กล้องเกม (lobby/arena/podium สลับด้วย `cameraView()`), `camera` อื่น ๆ สำหรับร้านแต่งตัว (`booth`)
+- โหมด boss ใช้ scissor แบ่งจอ 2 วิวซ้าย/ขวา (`applyBossCameras()`)
+
+## 7.5 Multiplayer — PartyServer (Cloudflare Workers + Durable Objects)
+
+```text
+client (src/shared/net/partyClient.js)               worker (server/index.js)
+  WebSocket  wss://<worker>/parties/game-room/<roomCode>  ──►  GameRoom extends PartyServer.Server (1 DO ต่อ 1 ห้อง)
+  ส่ง: join / move / settings / editing / start / score / result / backToLobby
+  รับ: welcome / lobby / start / scores / results / error
+```
+
+- **เปิดใช้เมื่อ:** มีค่า host (`VITE_PARTY_HOST` ตอน build, หรือ `localStorage.mm_party_host`, หรือ `?party=<host>` สำหรับ dev) — ถ้าไม่ตั้ง จะเล่นคนเดียวออฟไลน์เหมือนเดิม
+- **id แปลงฝั่ง client:** server ออก pid (สั้น ๆ) → `'you'` สำหรับตัวเอง, `'p_<pid>'` สำหรับคนอื่น (โค้ดเกม/UI ยังใช้ `'you'` เป็นผู้เล่นเครื่องนี้)
+- **Server เป็นเจ้าของ:** lobby snapshot (players/pos/rot/ready/team/settings/hostId) — ส่ง 8Hz เมื่อมีการเคลื่อนไหว/เปลี่ยนแปลง; host = คนแรกที่เข้า, ถ้า host ออกจากห้อง คนถัดไปเป็น host; ห้องเต็ม 12 คน; รหัสห้อง 4 หลัก (`create:true` จะได้ `room_taken` ถ้าห้องไม่ว่าง → client สุ่มใหม่; `create:false` ห้องว่าง → `room_not_found`)
+- **เริ่มเกม:** โฮสต์พร้อมบนลาน READY → กดปุ่ม START GAME ที่แผงขวา → ส่ง `start` → server ตรวจว่ามีคน ready อย่างน้อย 1 คน, ตั้ง `startAt = now + 4200ms`, ส่ง `start { roster (เฉพาะคน ready), settings, variant }` ให้ทุกคน → ทุก client แสดงหน้าจอ **Lobby Capture** (ภาพ canvas ล่าสุด + นับถอยหลัง 4→3→2→1 ตาม `startAt`) 4 วินาที → เรียก `beginGame({ instant: true })` พร้อมกัน (ไม่มี countdown ในเกมซ้ำ)
+- **สถานะหัวห้องตั้งค่า:** client ส่ง `editing {on}` ตอนโฮสต์เปิด/ปิดแผง CUSTOM → server ใส่ `hostEditing` ใน lobby snapshot → คนอื่นเห็น "หัวห้องกำลังตั้งค่าโหมด…"
+- **โหมดพิมพ์เร็วปกติ (multiplayer):** แต่ละเครื่องรัน `TypingRound` ของตัวเอง (คำสุ่มอิสระ — โหมดนี้ต่างคนต่างพิมพ์) ส่ง `score` ทุก 0.25 วิ (server กระจายเป็น `scores` ทุก ~150ms), ตอนจบส่ง `result {score,words,wpm,acc}`; server รวมเมื่อครบทุกคนหรือเลยเวลา +1.5 วิ → ส่ง `results {results(ranked)}` → client แสดงผล/โพเดียมจาก server (`applyNetResults`)
+- **โหมดอื่น (attack/team/boss):** ในห้องออนไลน์ที่มีคนเดียว เล่นได้ปกติแบบ local (`round._net = 'local-in-room'`); ถ้ามีหลายคน จะถูกบล็อกที่ START พร้อมข้อความ (ยังไม่ซิงก์เกมเพลย์)
+- **ฟังก์ชันหลัก:** `netOnlineLobby()`, `applyNetLobby()`, `sendNetMove()`, `netPushSettings()`, `onNetStart()`, `applyNetScores()`, `applyNetResults()` ใน `App.js`; ตัวแปร state ขึ้นต้น `net*`
+- **รัน/ดีพลอย:** `npm run party:dev` (wrangler dev :8787) · `npm run party:deploy` (ต้อง `npx wrangler login` ครั้งแรก) · ตั้ง `VITE_PARTY_HOST` ใน Vercel
+
+## 8. Debug hook — `window.__gameDebug`
+ใช้ใน console/Playwright ตอนเทสต์ (ไม่ต้องแก้โค้ด):
+`phase`, `players`, `round`, `me`, `profile`, `settings`, `selectedTier`, `camInfo`, `camZoom`, `camTarget`, `bossSnap`
+• `setPhase(p)` • `setMode(id)` • `selectTier(id)` • `start()` (กด START ผ่าน logic จริง) • `forceStart()` (เริ่มเกมทันที) • `lobbyStart` • `setReady(v)` • `toggleModePanel()` • `finish()` / `bossLose()` / `bossSetHp(n)` • `tp(x,z)` (ย้ายตัวเรา) • `project(idOrObj)` (พิกัดจอ) • `preview*`
+
+## 9. ข้อจำกัดที่รู้อยู่ (หนี้ทางเทคนิค)
+- **Multiplayer v1 (PartyServer):** lobby + เริ่มเกม + คะแนน/ผลของโหมดพิมพ์เร็วปกติเท่านั้นที่ซิงก์; โหมด Attack/Team/Boss ในห้องหลายคนยังไม่ซิงก์ (เล่นได้คนเดียว), ยังไม่มี reconnect อัตโนมัติ/แอนิเมชันตัวละครระหว่างแข่ง; ไม่มีบอท/ผู้เล่นจำลอง; ถ้าไม่ตั้งค่า `VITE_PARTY_HOST` จะเล่นคนเดียวออฟไลน์เหมือนเดิม
+- `App.js` ยังเป็นไฟล์ใหญ่ (~2,000 บรรทัด) รวมหลายหน้าที่ — เวลาแก้ควรหาหัวข้อ `// ──` ในไฟล์
+- `screens.js` เป็น DOM string/imperative ทั้งหมด (ไม่ใช้ framework) — รักษารูปแบบเดิม
+- โหมด `team`/`attack` ใช้ engine ร่วมกัน (`AttackRound`) ต่างกันที่ `teams` และ `rule`
+- ยังไม่มี unit test อัตโนมัติ — ใช้ checklist ใน `CONTRIBUTING.md` + `__gameDebug`
