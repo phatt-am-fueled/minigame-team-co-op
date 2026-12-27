@@ -771,7 +771,7 @@ const keys = new Set();
 const CODE_TOKEN = {
   KeyW: 'w', KeyA: 'a', KeyS: 's', KeyD: 'd',
   ArrowUp: 'arrowup', ArrowDown: 'arrowdown', ArrowLeft: 'arrowleft', ArrowRight: 'arrowright',
-  Space: ' ', KeyQ: 'q', KeyE: 'e', KeyM: 'm',
+  Space: ' ', KeyQ: 'q', KeyE: 'e',
 };
 function keyToken(e) {
   if (e.code && CODE_TOKEN[e.code]) return CODE_TOKEN[e.code];
@@ -794,7 +794,6 @@ window.addEventListener('keydown', (e) => {
       const obj = playerObjs.get('you');
       if (obj) hopCharacter(obj);
     }
-    if (k === 'm') { audio.toggle(); toast(audio.sfxOn ? '🔊 เปิดเสียง' : '🔇 ปิดเสียง', 800); }
   }
   if (k === 'escape') onBackPressed();
 });
@@ -2057,7 +2056,6 @@ const CTRL_MODAL_GROUPS = [
     { keys: ['Space'], act: 'กระโดด' },
     { keys: ['ลากเมาส์'], act: 'เลื่อนกล้อง' },
     { keys: ['Q', 'E'], act: 'หมุนตัว' },
-    { keys: ['M'], act: 'เปิด/ปิดเสียง' },
   ] },
   { ico: '📱', name: 'มือถือ', items: [
     { keys: ['🕹️ จอยซ้าย'], act: 'เดิน' },
@@ -2182,7 +2180,7 @@ function renderAudioPanel() {
     + '</div>'
     + apRowHtml({ act: 'sfx', ico: AP_IC.sfx, name: 'เสียงเอฟเฟกต์', sub: 'คลิก · ถูก/ผิด · นับถอยหลัง · ชนะ', on: audio.sfxOn, vol: audio.sfxVol })
     + apRowHtml({ act: 'music', ico: AP_IC.music, name: 'เพลงพื้นหลัง', sub: 'หน้าแรก · ล็อบบี้ · ระหว่างเล่น', on: audio.musicOn, vol: audio.musicVol })
-    + '<div class="ap-note"><span class="ap-note-ico">' + AP_IC.info + '</span><span>ปิดทั้งสองสวิตช์ = งดเสียงทั้งหมด<br>ในล็อบบี้กดปุ่ม <kbd>M</kbd> เพื่อปิด/เปิดเร็ว ๆ</span></div>'
+    + '<div class="ap-note"><span class="ap-note-ico">' + AP_IC.info + '</span><span>ปิดทั้งสองสวิตช์ = งดเสียงทั้งหมด</span></div>'
     + '</div>';
   const sliders = div.querySelectorAll('.ap-slider');
   sliders.forEach((s) => {

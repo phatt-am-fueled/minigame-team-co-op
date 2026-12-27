@@ -322,25 +322,52 @@ const bgmPatterns = {
     bgmGain = out; bgmSrc = null;
     return () => { clearInterval(timer); try { out.disconnect(); } catch (_) { /* ignore */ } };
   },
-  // lobby: gentle chord pad C maj
+  // lobby: เวอร์ชันนุ่มผ่อนคลายของธีม home — มาร์มบาเบา ๆ C–Am–F–G + เบส + คอร์ดอูคูเลเล่ (92 BPM, ลูป 5.2 วิ)
   lobby(c) {
-    const now = c.currentTime;
-    const freqs = [261.6, 329.6, 392.0]; // C4 E4 G4
-    const oscs = [];
-    const mainG = c.createGain();
-    mainG.gain.value = 0;
-    mainG.gain.linearRampToValueAtTime(0.06, now + 2.0);
-    mainG.connect(master.music);
-    for (const f of freqs) {
-      const osc = c.createOscillator(); osc.type = 'sine';
-      osc.frequency.value = f;
-      const og = c.createGain(); og.gain.value = 0.025;
-      osc.connect(og); og.connect(mainG);
-      osc.start();
-      oscs.push(osc);
-    }
-    bgmGain = mainG; bgmSrc = oscs[0];
-    return () => oscs.forEach(o => o.stop());
+    const BPM = 92, eighth = 60 / BPM / 2;
+    const A2 = 110.0, C3 = 130.81, F3 = 174.61, G3 = 196.0;
+    const A3 = 220.0, B3 = 246.94, C4 = 261.63, E4 = 329.63, F4 = 349.23, G4 = 392.0, A4 = 440.0, B4 = 493.88;
+    const C5 = 523.25, D5 = 587.33, E5 = 659.25, F5 = 698.46, G5 = 783.99;
+    const Z = 0;
+    const melody = [E5, G5, C5, G5, E5, A4, C5, E5, F4, A4, C5, F5, D5, G4, B4, D5];
+    const bass = [C3, Z, Z, Z, A2, Z, Z, Z, F3, Z, Z, Z, G3, Z, Z, Z];
+    const chords = { 0: [C4, E4], 4: [A3, C4], 8: [F4, A4], 12: [G4, B4] };
+    const now0 = c.currentTime;
+    const out = c.createGain();
+    out.gain.value = 0;
+    out.gain.linearRampToValueAtTime(0.8, now0 + 0.8);
+    out.connect(master.music);
+    const pluck = (freq, when, dur, vol, type) => {
+      if (!freq) return;
+      const osc = c.createOscillator();
+      osc.type = type || 'triangle';
+      osc.frequency.value = freq;
+      const g = c.createGain();
+      g.gain.setValueAtTime(0.0001, when);
+      g.gain.linearRampToValueAtTime(vol, when + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.0006, when + dur);
+      osc.connect(g); g.connect(out);
+      osc.start(when); osc.stop(when + dur + 0.04);
+    };
+    let idx = 0;
+    let nextAt = now0 + 0.06;
+    const schedule = () => {
+      const horizon = c.currentTime + 0.22;
+      while (nextAt < horizon) {
+        const i = idx % 16, when = nextAt;
+        pluck(melody[i], when, 0.36, 0.085, 'triangle');
+        if (melody[i]) pluck(melody[i] * 2, when, 0.18, 0.018, 'sine');
+        pluck(bass[i], when, 0.62, 0.1, 'sine');
+        const ch = chords[i];
+        if (ch) ch.forEach((n, k) => pluck(n, when + k * 0.014, 0.5, 0.04, 'triangle'));
+        nextAt += eighth;
+        idx++;
+      }
+    };
+    schedule();
+    const timer = setInterval(schedule, 60);
+    bgmGain = out; bgmSrc = null;
+    return () => { clearInterval(timer); try { out.disconnect(); } catch (_) { /* ignore */ } };
   },
   // game: energetic pulse
   game(c) {
