@@ -1,5 +1,5 @@
 // ── มินิเกม: Attack (FFA) + Team Attack — ใช้ engine เดียวกัน คนละ rule/teams ──
-import { WORD_TIERS, WORDS_BY_TIER } from '../../config/presets.js';
+import { WORD_TIERS, WORDS_BY_TIER } from '../../shared/config/presets.js';
 import { shuffle } from '../shuffle.js';
 
 // ── engine โหมด 2/3: Attack & Team Attack ──

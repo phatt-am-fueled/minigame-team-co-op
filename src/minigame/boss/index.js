@@ -1,5 +1,5 @@
 // ── โหมด Fight Boss — ฝั่งซ้าย bullet-hell (หลบเลเซอร์/ระเบิด/กระสุน) / ฝั่งขวาทำภารกิจลด HP บอส ──
-import { WORDS_BY_TIER } from '../../config/presets.js';
+import { WORDS_BY_TIER } from '../../shared/config/presets.js';
 import { QUIZ_BANK } from './quizBank.js';
 
 export const BOSS_TUNE = {

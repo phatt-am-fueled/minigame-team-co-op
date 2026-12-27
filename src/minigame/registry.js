@@ -4,9 +4,9 @@
 //   2) สร้างคลาส Round ของเกมนั้นใน src/minigames/<ชื่อเกม>/ (ดู docs/ADDING_A_MINIGAME.md)
 //   3) import + เพิ่มเคสใน createRound() ด้านล่าง
 //   4) ต่อ HUD/หน้าจอใน src/app/screens.js และเงื่อนไขเริ่มเกมใน src/app/App.js (beginGame)
-import { TypingRound } from './typing/TypingRound.js';
-import { AttackRound } from './typing/AttackRound.js';
-import { BossRound } from './boss/BossRound.js';
+import { TypingRound } from './text-typing/index.js';
+import { AttackRound } from './attack/index.js';
+import { BossRound } from './boss/index.js';
 
 // variant (ใน presets.js) → คลาสมินิเกม
 export const ROUND_CLASSES = {

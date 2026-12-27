@@ -1,19 +1,20 @@
 // ── App: full loop (HOME→สร้าง/join→CUSTOMIZE→LOBBY free-roam→GAME/spectator) ──
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { createCharacter, tickCharacter, hopCharacter, setBaseY, setHostCrown, setReadyBadge, setHostCountBadge, makeEmojiSprite, setGhost, setCharacterName } from '../game/character3d.js';
-import { createRound } from '../minigames/registry.js';
-import { BOSS_TUNE } from '../minigames/boss/BossRound.js';
+import { createCharacter, tickCharacter, hopCharacter, setBaseY, setHostCrown, setReadyBadge, setHostCountBadge, makeEmojiSprite, setGhost, setCharacterName } from '../shared/game/character3d.js';
+import { createRound } from '../minigame/registry.js';
+import { BOSS_TUNE } from '../minigame/boss/index.js';
 import {
   buildBooth, buildArena, buildLobby, PODS, BOSS_POS,
   LOBBY, READY_ZONE, START_PAD, SPAWN, inReadyZone, readyLaneOf, readyLaneSpot, inStartPad, inModeZone, MODE_ZONE, clampLobby, lobbySpawnSlot, animateLobbyLife,
   rebuildLobbyModePanels, createResultPodium, layoutResultPodium,
-} from '../game/world.js';
-import { ScreenManager, toast, confetti } from './ui.js';
+} from '../shared/game/world.js';
+import { ScreenManager, toast, confetti } from '../shared/ui/ui.js';
 import * as S from './screens.js';
-import { PartyClient, resolvePartyHost } from '../net/partyClient.js';
+import { PartyClient, resolvePartyHost } from '../shared/net/partyClient.js';
 const { bossCanvasEl, ensureBossCanvas, syncBossCanvasSize } = S;
-import { WORDS, ROUND, PRESETS, MODES, WORD_TIERS, DEFAULT_SETTINGS, BOSS_HP_CHOICES } from '../config/presets.js';
+import { WORDS, ROUND, PRESETS, MODES, WORD_TIERS, DEFAULT_SETTINGS, BOSS_HP_CHOICES } from '../shared/config/presets.js';
+import { audio, sfx } from '../shared/audio/audioManager.js';
 
 const scene = new THREE.Scene();
 // ฟ้ากราดิเอนต์เต็มจอ (ลึกกว่าเดิม)
@@ -498,6 +499,7 @@ window.addEventListener('keydown', (e) => {
       const obj = playerObjs.get('you');
       if (obj) hopCharacter(obj);
     }
+    if (k === 'm') { audio.toggle(); toast(audio.sfxOn ? '🔊 เปิดเสียง' : '🔇 ปิดเสียง', 800); }
   }
   if (k === 'escape') onBackPressed();
 });
@@ -508,6 +510,7 @@ window.addEventListener('keyup', (e) => {
 function eatKeys() { keys.clear(); }
 
 function onBackPressed() {
+  if (document.getElementById('audio-panel')) { hideAudioPanel(); return; }
   if (document.getElementById('mode-panel')) { hideModePanel(); return; }
   if (phase === 'join') { renderHome(); return; }
   if (phase === 'customize' && lastScreenBefore === 'join') { renderJoin(); return; }
@@ -523,6 +526,7 @@ function renderHome() {
   netClose();
   S.unbindBoss();
   phase = 'home';
+  audio.play('home');
   applyViewport();
   clearPreview();
   clearAllPlayers();
@@ -616,6 +620,7 @@ function renderLobby(hostMode, keepCode = false) {
   arena.visible = false;
 
   // reset สถานะรอบเก่าให้สะอาด (กันค้างจากผลรอบ)
+  audio.play('lobby');
   gameState = null;
   round = null;
   countdown = 0;
@@ -697,6 +702,7 @@ function drawLobbyHud() {
   }));
   const hud = sm.root.firstChild;
   if (hud && hud._quit) hud._quit.addEventListener('click', () => renderHome());
+  if (hud && hud._gear) hud._gear.addEventListener('click', () => { hideModePanel(); showAudioPanel(); });
   rebuildLobbyModePanels(lobbyWorld, modeDef(), settings);
 }
 
@@ -1017,6 +1023,7 @@ function updateWalk(dt) {
     if (lane && mp.team !== lane) mp.team = lane;
   }
   if (!wasReady && mp.ready) {
+    sfx.ready();
     const pick = splitNow ? ' ' + (mp.team === 'A' ? mdNow.teamNames[0] : mdNow.teamNames[1]) : '';
     toast('✅ พร้อมแล้ว!' + pick, 1100);
     drawLobbyHud();
@@ -1239,6 +1246,75 @@ function showModePanel(show) {
   renderModePanel();
 }
 
+// ── แผงตั้งค่าเสียง ──
+function renderAudioPanel() {
+  const div = document.getElementById('audio-panel');
+  if (!div) return;
+  let html = '<div class="ap-head">🔊 ตั้งค่าเสียง</div>';
+
+  // SFX toggle
+  html += '<div class="ap-row"><span class="ap-label">🎵 เสียงเอฟเฟกต์</span>';
+  html += '<button type="button" class="ap-toggle' + (audio.sfxOn ? ' on' : '') + '" data-act="sfxToggle">' + (audio.sfxOn ? 'เปิด' : 'ปิด') + '</button></div>';
+
+  // SFX volume slider
+  html += '<div class="ap-row"><span class="ap-label">🔈 ระดับ SFX</span>';
+  html += '<input type="range" class="ap-slider" min="0" max="100" value="' + Math.round(audio.sfxVol * 100) + '" data-act="sfxVol"></div>';
+
+  // Music toggle
+  html += '<div class="ap-row"><span class="ap-label">🎼 เพลงพื้นหลัง</span>';
+  html += '<button type="button" class="ap-toggle' + (audio.musicOn ? ' on' : '') + '" data-act="musicToggle">' + (audio.musicOn ? 'เปิด' : 'ปิด') + '</button></div>';
+
+  // Music volume slider
+  html += '<div class="ap-row"><span class="ap-label">🔉 ระดับเพลง</span>';
+  html += '<input type="range" class="ap-slider" min="0" max="100" value="' + Math.round(audio.musicVol * 100) + '" data-act="musicVol"></div>';
+
+  html += '<div class="ap-note">🔇 ปิดเสียงทั้งหมด = ปิดทั้ง SFX และเพลง (หรือกด \`M\` ในล็อบบี้)</div>';
+  html += '<button type="button" class="mp-close" data-act="close">ปิด</button>';
+  div.innerHTML = html;
+
+  // live update slider labels
+  const sliders = div.querySelectorAll('.ap-slider');
+  sliders.forEach(s => {
+    const update = () => {
+      const val = Number(s.value);
+      if (s.dataset.act === 'sfxVol') audio.sfxVol = val / 100;
+      else audio.musicVol = val / 100;
+      // Auto-toggle: on when vol > 0, off at 0
+      if (val === 0) {
+        if (s.dataset.act === 'sfxVol') audio.sfxOn = false;
+        else audio.musicOn = false;
+        renderAudioPanel();
+      }
+    };
+    s.addEventListener('input', update);
+  });
+}
+
+function onAudioPanelClick(e) {
+  const b = e.target.closest('[data-act]');
+  if (!b || b.disabled) return;
+  const act = b.dataset.act;
+  if (act === 'close') { hideAudioPanel(); return; }
+  if (act === 'sfxToggle') { audio.sfxOn = !audio.sfxOn; renderAudioPanel(); return; }
+  if (act === 'musicToggle') { audio.musicOn = !audio.musicOn; renderAudioPanel(); return; }
+}
+
+function hideAudioPanel() {
+  const div = document.getElementById('audio-panel');
+  if (div) div.remove();
+}
+
+function showAudioPanel() {
+  let div = document.getElementById('audio-panel');
+  if (!div) {
+    div = document.createElement('div');
+    div.id = 'audio-panel';
+    div.className = 'mode-panel';   // reuse same base style
+    div.addEventListener('click', onAudioPanelClick);
+    document.body.appendChild(div);
+  }
+  renderAudioPanel();
+}
 
 function updateHostStand(dt) {
   if (phase !== 'lobby') return;
@@ -1597,6 +1673,7 @@ function handleAttackEvent(ev, data) {
       hitCharacter(tgt, 0.16);
     }
     if (data.id === 'you') {
+      sfx.damage();
       // โดนโจมตี/เลือดลด → หน้าจอแฟลชแดง
       flashScreen(data.fromId ? '#ef4444' : '#f97316', data.fromId ? 0.36 : 0.2);
     }
@@ -1618,6 +1695,7 @@ function handleAttackEvent(ev, data) {
   }
   if (ev === 'heal') {
     if (data.id === 'you') {
+      sfx.heal();
       flashScreen('#22c55e', 0.15);
       if (data.amount > 0) toast('💚 ฟื้น HP +' + Math.round(data.amount), 650);
     } else {
@@ -1768,6 +1846,7 @@ function onRoundDone(data) {
   if (gameState === 'done' && round && round.results === data.results) return;
   gameState = 'done';
   round.results = data.results;
+  audio.play('results');
   if (data.teams) { round.teamsOut = data.teams; round.teamWin = data.teamWin; }
   if (round.kind === 'attack' && data.teamWin) {
     const myTeam = round.teams && round.teams.find(t => t.ids.includes('you'));
@@ -2089,6 +2168,8 @@ function scoreCards() {
 // ── พักสถานะล็อบบี้/เกมตอนออกหน้า (จุดเรียกเดียวกันทุกทาง) ──
 function quietToHome() {
   // ไม่มีตัวจำลอง/join timer แล้ว — เก็บไว้เป็น hook กลางสำหรับ reset เพิ่มเติมในอนาคต
+  hideAudioPanel();
+  hideModePanel();
 }
 
 // ── resize ──
@@ -2194,11 +2275,16 @@ function animate() {
     countdown -= dt;
     const cdEl = document.querySelector('.countdown.big');
     const n = Math.ceil(countdown);
-    if (cdEl && Number(cdEl.textContent) !== n) cdEl.textContent = String(n);
+    if (cdEl) {
+      const prevN = Number(cdEl.textContent) || 0;
+      if (n !== prevN && n >= 1 && n <= 3) sfx.countdown(n);
+      cdEl.textContent = String(n);
+    }
     if (countdown <= 0) {
       gameState = 'playing';
       round.start();
-      toast('GO!! 🎉', 700);
+      sfx.start();
+      audio.play('game');
       if (!me.spectator) {
         const input = document.querySelector('.typing-input');
         if (input) input.focus();

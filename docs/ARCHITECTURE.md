@@ -20,7 +20,7 @@ index.html
 **หลักคิดสำคัญ:** แยก 3 ชั้น
 | ชั้น | ไฟล์ | หน้าที่ |
 |---|---|---|
-| กติกาเกม (logic ล้วน ไม่แตะ DOM/3D) | `src/minigames/**` | คิดคะแนน/HP/เวลา/ผู้ชนะ ผ่าน `onEvent` |
+| กติกาเกม (logic ล้วน ไม่แตะ DOM/3D) | `src/minigame/**` | คิดคะแนน/HP/เวลา/ผู้ชนะ ผ่าน `onEvent` |
 | นำเสนอ (DOM/HUD) | `src/app/screens.js` + `style.css` | วาดหน้าจอตาม `round` และ `gameState` |
 | โลก 3D + การเชื่อมทุกอย่าง | `src/app/App.js` + `src/game/**` | ฉาก ตัวละคร กล้อง effect และเรียกใช้ Round |
 
@@ -62,7 +62,7 @@ export class ExampleRound {
 }
 ```
 
-ดูตัวอย่างจริง: `src/minigames/typing/TypingRound.js` (เล็กสุด ~85 บรรทัด) · `AttackRound.js` · `boss/BossRound.js`  
+ดูตัวอย่างจริง: `src/minigame/typing/TypingRound.js` (เล็กสุด ~85 บรรทัด) · `AttackRound.js` · `boss/BossRound.js`  
 ดูโครงเริ่มต้น: `docs/examples/SampleRound.js`
 
 ### event ที่มีอยู่
@@ -78,7 +78,7 @@ export class ExampleRound {
 - `round.state`, `round.timeLeft`, `round.results`, `round.winner`, `round.teamsOut`, `round.teamWin`, `round.stats[id].score`
 - `scoreCards()` ใน App.js ใช้ `round.stats` / `round.players[].hp` วาดการ์ดคะแนนบน HUD
 
-## 5. ข้อมูลตั้งต้น — `src/config/presets.js`
+## 5. ข้อมูลตั้งต้น — `src/shared/config/presets.js`
 | export | ใช้ทำอะไร |
 |---|---|
 | `MODES` | รายการโหมดใน lobby/CUSTOM — `id`, `name`, `icon`, `color`, `durSec`, `desc`, `rules`, `variant`, `teams`, `teamNames`, `teamColors` |
@@ -87,7 +87,7 @@ export class ExampleRound {
 | `BOSS_HP_CHOICES` | ตัวเลือก HP บอสในแผง CUSTOM |
 | `PRESETS`, `EMOJI_CHOICES`, `COLOR_CHOICES`, `FACE_TINTS`, `PATTERNS` | ตัวละคร/หน้าตาเริ่มต้น |
 
-## 6. ฉาก 3D — `src/game/world.js`
+## 6. ฉาก 3D — `src/shared/game/world.js`
 - `buildBooth()`, `buildLobby(mode, settings)`, `buildArena()`, `createResultPodium()`
 - **โซนในล็อบบี้:** `READY_ZONE {x:-7.5,z:1.35,w:5.2,d:9.3}` (ครึ่งบน A / ครึ่งล่าง B) · `START_PAD {x:8.15,z:-1.0,r:2.05}` · `MODE_ZONE {x:8.15,z:4.8,r:1.95}` · `SPAWN {0,10.55}`
 - `clampLobby(x,z)` จำกัดพื้นที่เดิน, `lobbySpawnSlot(i)` ช่องเกิด 12 ช่อง, `readyLaneOf(p)` → `'A'|'B'|null`
@@ -102,7 +102,7 @@ export class ExampleRound {
 ## 7.5 Multiplayer — PartyServer (Cloudflare Workers + Durable Objects)
 
 ```text
-client (src/net/partyClient.js)               worker (server/index.js)
+client (src/shared/net/partyClient.js.js)               worker (server/index.js)
   WebSocket  wss://<worker>/parties/game-room/<roomCode>  ──►  GameRoom extends PartyServer.Server (1 DO ต่อ 1 ห้อง)
   ส่ง: join / move / settings / start / score / result / backToLobby
   รับ: welcome / lobby / start / scores / results / error

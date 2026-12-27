@@ -1,9 +1,10 @@
 // ── หน้าจอทั้งหมด (emoji เป็นเส้นขาวดำย้อมสีได้ทุกจุด) ──
-import { EMOJI_CHOICES, COLOR_CHOICES, FACE_TINTS, PATTERNS, PRESETS, WORD_TIERS } from '../config/presets.js';
-import { emojiPreviewURL } from '../game/emoji-render.js';
-import { el } from './ui.js';
+import { EMOJI_CHOICES, COLOR_CHOICES, FACE_TINTS, PATTERNS, PRESETS, WORD_TIERS } from '../shared/config/presets.js';
+import { emojiPreviewURL } from '../shared/game/emoji-render.js';
+import { el } from '../shared/ui/ui.js';
 // bossCanvasEl removed
-import { BOSS_TUNE } from '../minigames/boss/BossRound.js';
+import { BOSS_TUNE } from '../minigame/boss/index.js';
+import { sfx } from '../shared/audio/audioManager.js';
 
 // img ของเส้นอีโมจิ
 export function emojiImg(emoji, { color = '#ffffff', size = 32, cls = '' } = {}) {
@@ -235,11 +236,16 @@ export function lobbyHud({ players, room, me, hostStandMs, teamMode = false, bos
   name.appendChild(emojiImg(me.emoji, { color: me.faceTint, size: 20 }));
   name.appendChild(el('span', null, (me.name || 'You') + (me.host ? ' 👑' : '')));
   head.appendChild(name);
+  const gear = el('button', 'gear-btn', '🔊');
+  gear.type = 'button';
+  gear.title = 'ตั้งค่าเสียง';
+  head.appendChild(gear);
   const quit = el('button', 'quit-btn', '✕');
   quit.type = 'button';
   quit.title = 'ออกจากห้อง';
   head.appendChild(quit);
   panel.appendChild(head);
+  root._gear = gear;
 
   // ── scroll body ──
   const scroll = el('div', 'lp-scroll');
@@ -1545,6 +1551,7 @@ export function bindTyping(root, round) {
     input.classList.remove('shake');
     void input.offsetWidth;
     input.classList.add('shake');
+    sfx.wrong();
   };
   const warnThai = () => {
     ui.word.textContent = '⌨️ ใช้แป้นภาษาอังกฤษ (EN) เท่านั้น!';
@@ -1594,8 +1601,9 @@ export function bindTyping(root, round) {
         if (ch === ' ' && round.expectedChar('you') !== ' ') continue;
         const beforeWord = round.currentWord('you'), beforeProg = round.progress('you');
         round.typeChar('you', ch);
+        sfx.typeChar();
         // ครบคำ → คำในช่องนั้นถูกสุ่มใหม่ + ปลดล็อกแล้ว → ล้างบัฟเฟอร์
-        if (round.currentWord('you') !== beforeWord || round.progress('you') < beforeProg) { buf = ''; break; }
+        if (round.currentWord('you') !== beforeWord || round.progress('you') < beforeProg) { sfx.correct(); buf = ''; break; }
         buf += chRaw === ' ' ? ' ' : ch;
       }
       input.value = buf;
@@ -1613,10 +1621,12 @@ export function bindTyping(root, round) {
         if (ch === ' ') continue;
         if (!/[a-z]/i.test(ch)) { warnThai(); break; }
         round.typeChar('you', ch);
+        sfx.typeChar();
       }
       root._typed = input.value.length;
     } else if (v.length < prevLen) {
       for (let i = prevLen; i > v.length; i--) round.backspace('you');
+          sfx.typeBack();
       root._typed = v.length;
     }
   });
@@ -1628,6 +1638,7 @@ export function bindTyping(root, round) {
       if (!isAttack) {
         if (input.value.length === root._typed) {
           round.backspace('you');
+          sfx.typeBack();
           root._typed = Math.max(0, root._typed - 1);
           input.value = input.value.slice(0, root._typed);
         }

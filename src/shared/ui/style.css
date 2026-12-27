@@ -1070,6 +1070,49 @@ body.boss-mode #app { background: linear-gradient(160deg, #4c1d95 0%, #3b0764 55
   .mis-math-q { font-size: 24px; }
   .qz-q { font-size: 11px; }
   .boss-results { width: 94vw; }
+/* ── gear button (lobby HUD) ── */
+.gear-btn {
+  width: 30px; height: 30px; border-radius: 10px;
+  border: 2px solid #0B0B12; background: #F8FAFC;
+  display: flex; align-items: center; justify-content: center;
+  cursor: pointer; font-size: 16px; line-height: 1;
+  box-shadow: 2px 2px 0 #0B0B12; transition: transform .1s;
+  margin-right: 4px;
+}
+.gear-btn:hover { transform: scale(1.1); background: #E2E8F0; }
+.gear-btn:active { transform: scale(.95); }
+
+/* ── audio panel ── */
+.ap-head {
+  font-weight: 900; color: #0f172a; font-size: 19px; text-align: left;
+  letter-spacing: -.015em; margin-bottom: 14px;
+}
+.ap-row {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 10px; margin: 12px 0;
+}
+.ap-label { font-size: 14px; font-weight: 600; color: #334155; }
+.ap-toggle {
+  padding: 6px 18px; border-radius: 10px; border: 2px solid #0B0B12;
+  background: #CBD5E1; font-weight: 700; font-size: 13px; cursor: pointer;
+  box-shadow: 2px 2px 0 #0B0B12; transition: background .15s; min-width: 58px;
+}
+.ap-toggle.on { background: #4ade80; color: #064e3b; }
+.ap-slider {
+  -webkit-appearance: none; appearance: none; width: 120px; height: 6px;
+  background: #E2E8F0; border-radius: 3px; border: 1px solid #CBD5E1;
+  outline: none; cursor: pointer;
+}
+.ap-slider::-webkit-slider-thumb {
+  -webkit-appearance: none; width: 18px; height: 18px; border-radius: 50%;
+  background: #3b82f6; border: 2px solid #0B0B12; cursor: pointer;
+  box-shadow: 1px 1px 0 #0B0B12;
+}
+.ap-note {
+  font-size: 11px; color: #94a3b8; margin: 14px 0 6px;
+  line-height: 1.5;
+}
+
 }
 
 /* ผลเกม: ซ่อนแถบ HP ด้านบน/ป้าย spectator ให้โพเดียม + ตารางเด่น */

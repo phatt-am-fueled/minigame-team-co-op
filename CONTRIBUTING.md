@@ -17,7 +17,7 @@ npm run party:dev   # worker ที่ ws://localhost:8787 (wrangler dev) — �
 npm run dev
 # เปิด http://localhost:5173/?party=localhost:8787 ทั้ง 2 แท็บ แล้วสร้างห้อง/เข้าด้วยรหัส
 ```
-แก้ worker (`server/index.js`) หรือ client (`src/net/partyClient.js`) → ทดสอบทั้ง 2 แท็บก่อนเปิด PR (ดูกล่อง "Multiplayer" ใน README)
+แก้ worker (`server/index.js`) หรือ client (`src/shared/net/partyClient.js`) → ทดสอบทั้ง 2 แท็บก่อนเปิด PR (ดูกล่อง "Multiplayer" ใน README)
 
 ## 2. โครงสร้างงาน / Branch
 - ทำงานบน branch ใหม่เสมอ ตั้งชื่อสื่อความหมาย:
@@ -35,16 +35,16 @@ npm run dev
 - ตั้งชื่อไฟล์: คลาส/component ขึ้นต้นตัวใหญ่ (`TypingRound.js`, `App.js`) — ไฟล์ util/config ตัวเล็ก (`presets.js`, `ui.js`)
 - คอมเมนต์อธิบาย "ทำไม" เป็นภาษาไทยได้ (โค้ดเดิมคอมเมนต์ไทย) — ส่วนชื่อตัวแปร/ฟังก์ชันใช้อังกฤษ
 - UI ทั้งหมดเป็น **ภาษาไทย** (ปุ่ม/ป้าย/คำอธิบาย) · สไตล์ **Neo-Brutalist Arcade**: สีทึบ ขอบดำหนา เงาแข็ง ตัวหนา
-- ค่า/สี/ข้อความที่ใช้ซ้ำ ให้ดึงจาก `src/config/presets.js` หรือค่าคงที่ด้านบนไฟล์ อย่า hardcode กระจัดกระจาย
+- ค่า/สี/ข้อความที่ใช้ซ้ำ ให้ดึงจาก `src/shared/config/presets.js` หรือค่าคงที่ด้านบนไฟล์ อย่า hardcode กระจัดกระจาย
 - ไม่เพิ่ม dependency ใหม่ (เช่น framework/state/utility library) โดยไม่ปรึกษาทีมก่อน — โปรเจกต์ตั้งใจให้เบา (three + vite)
 
 ## 4. ข้อตกลงสถาปัตยกรรม (สำคัญ)
-- **กติกาเกม ต้องอยู่ในคลาส Round** (`src/minigames/**`) เท่านั้น — ห้ามผูกกับ DOM/Three.js
+- **กติกาเกม ต้องอยู่ในคลาส Round** (`src/minigame/**`) เท่านั้น — ห้ามผูกกับ DOM/Three.js
 - `src/app/App.js` = ตัวเชื่อม (state machine, ฉาก, เรียก Round, รับ event ไปทำ effect/HUD)
 - `src/app/screens.js` = DOM/HUD ทั้งหมด (ไม่เก็บ state เกม)
 - `src/game/**` = โลก 3D/ตัวละคร/อีโมจิ
-- `src/config/presets.js` = ข้อมูลตั้งต้น/รายการโหมด (โหมดใหม่อยู่ใน `MODES`)
-- ลงทะเบียนมินิเกมที่ `src/minigames/registry.js`
+- `src/shared/config/presets.js` = ข้อมูลตั้งต้น/รายการโหมด (โหมดใหม่อยู่ใน `MODES`)
+- ลงทะเบียนมินิเกมที่ `src/minigame/registry.js`
 - รายละเอียดทั้งหมด + คู่มือเพิ่มมินิเกม: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · [docs/ADDING_A_MINIGAME.md](docs/ADDING_A_MINIGAME.md)
 
 ## 5. Commit message

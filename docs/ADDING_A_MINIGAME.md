@@ -12,17 +12,17 @@
 
 | ขั้น | ไฟล์ | ทำอะไร |
 |---|---|---|
-| 1 | `src/config/presets.js` | เพิ่มโหมดใน `MODES` (ให้โผล่ในแผง CUSTOM + lobby) |
-| 2 | `src/minigames/<game>/XxxRound.js` | สร้างคลาส Round (กติกา/lูป/ผู้ชนะ) |
-| 3 | `src/minigames/registry.js` | ลงทะเบียน `variant → คลาส` |
+| 1 | `src/shared/config/presets.js` | เพิ่มโหมดใน `MODES` (ให้โผล่ในแผง CUSTOM + lobby) |
+| 2 | `src/minigame/<game>/index.js` | สร้างคลาส Round (กติกา/lูป/ผู้ชนะ) |
+| 3 | `src/minigame/registry.js` | ลงทะเบียน `variant → คลาส` |
 | 4 | `src/app/App.js` | ต่อใน `beginGame()` / event handler / `drawGame()` (ถ้าต้องมีกล้อง/เอฟเฟกต์พิเศษ) |
-| 5 | `src/app/screens.js` + `src/app/style.css` | HUD/หน้าจอเกมของโหมดใหม่ |
-| 6 | `src/game/world.js` (ถ้าจำเป็น) | ของประดับฉากในสนามแข่ง (`buildArena`) |
+| 5 | `src/app/screens.js` + `src/shared/ui/style.css` | HUD/หน้าจอเกมของโหมดใหม่ |
+| 6 | `src/shared/game/world.js` (ถ้าจำเป็น) | ของประดับฉากในสนามแข่ง (`buildArena`) |
 | 7 | ทดสอบ + อัปเดตเอกสาร | checklist ด้านล่าง |
 
 ---
 
-## 1. เพิ่มโหมดใน `MODES` — `src/config/presets.js`
+## 1. เพิ่มโหมดใน `MODES` — `src/shared/config/presets.js`
 
 ```js
 export const MODES = [
@@ -41,7 +41,7 @@ export const MODES = [
 
 ---
 
-## 2. สร้างคลาส Round — `src/minigames/memory/MemoryRound.js`
+## 2. สร้างคลาส Round — `src/minigame/memory/index.js`
 
 คัดลอกจาก `docs/examples/SampleRound.js` แล้วเขียนกติกาจริง โครงที่ระบบคาดหวัง:
 
@@ -98,7 +98,7 @@ export class MemoryRound {
 
 ---
 
-## 3. ลงทะเบียน — `src/minigames/registry.js`
+## 3. ลงทะเบียน — `src/minigame/registry.js`
 
 ```js
 import { MemoryRound } from './memory/MemoryRound.js';
@@ -179,9 +179,9 @@ function handleMemoryEvent(ev, data) {
 
 ## 6. ฉาก 3D (ถ้าต้องการ)
 
-- `src/game/world.js` → `buildArena()` สร้างสนามกลางที่ใช้ร่วมกัน (เวทีม่วง + บูท 4 มุม + หลุม 10 ตำแหน่ง `PODS`) — ถ้าโหมดใหม่อยู่บนสนามเดียวกันก็ไม่ต้องแก้อะไร
+- `src/shared/game/world.js` → `buildArena()` สร้างสนามกลางที่ใช้ร่วมกัน (เวทีม่วง + บูท 4 มุม + หลุม 10 ตำแหน่ง `PODS`) — ถ้าโหมดใหม่อยู่บนสนามเดียวกันก็ไม่ต้องแก้อะไร
 - อยากได้ของประดับเฉพาะโหมด: เพิ่ม group ใน `buildArena()` แล้วเปิด/ปิดใน `beginGame()` ตาม `variant` (เหมือน `bossObj`)
-- ตัวละคร/โมเดลใหม่: `src/game/character3d.js` (ต้องทดสอบประสิทธิภาพ เพราะมี 10+ ตัว)
+- ตัวละคร/โมเดลใหม่: `src/shared/game/character3d.js` (ต้องทดสอบประสิทธิภาพ เพราะมี 10+ ตัว)
 
 ---
 
