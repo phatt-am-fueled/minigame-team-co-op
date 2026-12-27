@@ -801,7 +801,7 @@ function onBackPressed() {
   if (phase === 'join') { renderHome(); return; }
   if (phase === 'customize' && lastScreenBefore === 'join') { renderJoin(); return; }
   if (phase === 'customize') { renderHome(); return; }
-  if (phase === 'lobby') renderHome();
+  if (phase === 'lobby') beginHomeTransition(() => renderHome());
 }
 
 let lastScreenBefore = 'home';
@@ -993,16 +993,90 @@ function leaveCustomize() {
 const REDUCED_MOTION = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 const lobbyIntro = { active: false, swapped: false, t: 0, ft: 0, fromPhase: null, runRender: null, fz: 0.36, fzZ: 2.6, dur: 1.0, swapT: 0.30 };
 let wipeEl = null;
+let railEl = null;
 function ensureWipe() {
   if (wipeEl) return wipeEl;
   wipeEl = document.createElement('div');
   wipeEl.className = 'scene-wipe';
   wipeEl.innerHTML = '<div class="sw"></div>';
   document.body.appendChild(wipeEl);
+  railEl = document.createElement('div');
+  railEl.className = 'intro-rail';
+  document.body.appendChild(railEl);
   return wipeEl;
 }
+// ── กลับหน้า home: คลื่นย้อนกลับ (ลงมาจากบน) → swap กลางคลื่น → กล้องบูธถอยสูงแล้วเลื่อนเข้าจุดปกติ + เมนู home slide-in ──
+const homeIntro = { active: false, swapped: false, revealed: false, t: 0, runRender: null, swapT: 0.45, revealT: 0.66, endT: 1.18 };
+function beginHomeTransition(runRender) {
+  if (homeIntro.active) return;        // กันซ้ำระหว่าง intro
+  if (REDUCED_MOTION) { runRender(); return; }
+  homeIntro.active = true;
+  homeIntro.swapped = false; homeIntro.revealed = false;
+  homeIntro.t = 0; homeIntro.runRender = runRender;
+  document.body.classList.add('intro-home');
+  const w = ensureWipe();
+  w.classList.remove('run'); w.classList.remove('down');
+  void w.offsetWidth;
+  w.classList.add('run', 'down');
+  sfx.leave();
+  window.addEventListener('pointerdown', skipSceneIntro, true);
+  window.addEventListener('keydown', skipSceneIntro, true);
+}
+function finishHomeIntro() {
+  if (!homeIntro.active) return;
+  homeIntro.active = false; homeIntro.runRender = null;
+  if (wipeEl) { wipeEl.classList.remove('run'); wipeEl.classList.remove('down'); }
+  if (!homeIntro.revealed) document.body.classList.remove('intro-home');
+  window.removeEventListener('pointerdown', skipSceneIntro, true);
+  window.removeEventListener('keydown', skipSceneIntro, true);
+}
+function swapHomeIntro() {
+  if (homeIntro.swapped) return;
+  homeIntro.swapped = true;
+  const run = homeIntro.runRender; homeIntro.runRender = null;
+  const ok = !!run && phase === 'lobby';
+  if (ok) {
+    run();                            // renderHome กลางคลื่น
+    // กล้องบูธ: เริ่มถอยสูง/กว้าง แล้วค่อยเลื่อนเข้าจุดปกติ (booth tween 0.62 วิ)
+    const to = homeBoothPose();
+    const from = {
+      camPos: to.camPos.clone().add(new THREE.Vector3(0, 1.5, 2.4)),
+      target: to.target.clone(),
+      zoom: to.zoom * 0.7,
+      previewX: to.previewX, rotY: to.rotY,
+    };
+    applyBoothPose(from);
+    startBoothTween(to, 0.62);
+  }
+  if (!ok) finishHomeIntro();
+}
+function skipHomeIntro() {
+  if (!homeIntro.active) return;
+  if (!homeIntro.swapped) swapHomeIntro();
+  if (!homeIntro.revealed) { homeIntro.revealed = true; document.body.classList.remove('intro-home'); }
+  boothAnim = null; applyBoothPose(homeBoothPose());   // กระโดดจบ tween
+  finishHomeIntro();
+}
+function skipSceneIntro() {
+  if (lobbyIntro.active) skipLobbyIntro();
+  else if (homeIntro.active) skipHomeIntro();
+}
+function updateHomeIntro(dt) {
+  if (!homeIntro.active) return;
+  homeIntro.t += dt;
+  if (!homeIntro.swapped) {
+    if (homeIntro.t >= homeIntro.swapT) swapHomeIntro();   // สลับกลางคลื่น
+    return;
+  }
+  if (!homeIntro.revealed && homeIntro.t >= homeIntro.revealT) {
+    homeIntro.revealed = true;
+    document.body.classList.remove('intro-home');       // เมนู home เลื่อนเข้า (คลื่นกำลังไหลลงพ้นจอ)
+  }
+  if (homeIntro.t >= homeIntro.endT) finishHomeIntro();
+}
 function beginLobbyTransition(runRender) {
-  if (lobbyIntro.active || REDUCED_MOTION) { runRender(); return; }
+  if (lobbyIntro.active) return;       // กันซ้ำระหว่าง intro
+  if (REDUCED_MOTION) { runRender(); return; }
   lobbyIntro.active = true;
   lobbyIntro.swapped = false;
   lobbyIntro.t = 0; lobbyIntro.ft = 0;
@@ -1014,8 +1088,8 @@ function beginLobbyTransition(runRender) {
   void w.offsetWidth;                 // เริ่ม animation คลื่นใหม่เสมอ
   w.classList.add('run');
   sfx.join();
-  window.addEventListener('pointerdown', skipLobbyIntro, true);
-  window.addEventListener('keydown', skipLobbyIntro, true);
+  window.addEventListener('pointerdown', skipSceneIntro, true);
+  window.addEventListener('keydown', skipSceneIntro, true);
 }
 function finishLobbyIntro() {
   if (!lobbyIntro.active) return;
@@ -1023,8 +1097,10 @@ function finishLobbyIntro() {
   lobbyIntro.runRender = null;
   if (wipeEl) wipeEl.classList.remove('run');
   document.body.classList.remove('intro-lobby');
-  window.removeEventListener('pointerdown', skipLobbyIntro, true);
-  window.removeEventListener('keydown', skipLobbyIntro, true);
+  // แถบอยู่ต่อจนแผงเลื่อนเข้าที่ (0.55 วิ) แล้วค่อยซ่อน — แผงทับอยู่แล้วจึงไม่เห็นการหาย
+  if (railEl) setTimeout(() => railEl.classList.remove('on'), 560);
+  window.removeEventListener('pointerdown', skipSceneIntro, true);
+  window.removeEventListener('keydown', skipSceneIntro, true);
 }
 function swapLobbyIntro() {
   if (lobbyIntro.swapped) return;
@@ -1032,6 +1108,7 @@ function swapLobbyIntro() {
   const run = lobbyIntro.runRender; lobbyIntro.runRender = null;
   const ok = !!run && phase === lobbyIntro.fromPhase;
   if (ok) run();                      // สลับฉากตอนคลื่นคลุมจอเต็ม
+  if (ok && railEl && !isMobilePortrait()) railEl.classList.add('on');   // แถบขวาเป็นทะเล (ไม่โล่ง) ระหว่าง fly
   lobbyIntro.fz = CAM.zoom;           // ค่ากล้องปลายทาง (ก่อน fly เขียนทับ)
   lobbyIntro.fzZ = CAM.target.z;
   if (!ok) finishLobbyIntro();        // ผู้ใช้เปลี่ยนหน้าระหว่างทาง → ยกเลิก
@@ -1173,7 +1250,7 @@ function drawLobbyHud() {
     ...lobbyHudArgs(),
   }));
   const hud = sm.root.firstChild;
-  if (hud && hud._quit) hud._quit.addEventListener('click', () => renderHome());
+  if (hud && hud._quit) hud._quit.addEventListener('click', () => beginHomeTransition(() => renderHome()));
   if (hud && hud._gear) hud._gear.addEventListener('click', () => { hideModePanel(); showAudioPanel(); });
   if (hud && hud._customBtn) hud._customBtn.addEventListener('click', toggleModePanel);
   if (hud && hud._startBtn) hud._startBtn.addEventListener('click', () => requestStart());
@@ -2837,6 +2914,7 @@ function animate() {
 
   if (boothAnim) updateBoothTween(dt);
   if (lobbyIntro.active) updateLobbyIntro(dt);
+  if (homeIntro.active) updateHomeIntro(dt);
   if (!boothAnim && (phase === 'home' || phase === 'join' || phase === 'customize')) {
     const kb = Math.min(1, dt * 12);
     boothView.pan += (boothView.panT - boothView.pan) * kb;
@@ -3065,6 +3143,7 @@ window.__gameDebug = {
   get previewX() { return previewChar ? previewChar.position.x : null; },
   get boothAnim() { return !!boothAnim; },
   introState: () => ({ active: lobbyIntro.active, swapped: lobbyIntro.swapped, ft: +lobbyIntro.ft.toFixed(2), zoom: +CAM.zoom.toFixed(3), camY: +perspCam.position.y.toFixed(2), bodyCls: document.body.className }),
+  homeState: () => ({ active: homeIntro.active, swapped: homeIntro.swapped, revealed: homeIntro.revealed, t: +homeIntro.t.toFixed(2), phase, wipe: wipeEl ? wipeEl.className : 'none', home: !!document.querySelector('.home-panel') }),
   get lobbyView() { return { pan: +lobbyView.pan.toFixed(3), panT: +lobbyView.panT.toFixed(3), tilt: +lobbyView.tilt.toFixed(3), tiltT: +lobbyView.tiltT.toFixed(3), cam: perspCam.position.toArray().map(n => +n.toFixed(2)) }; },
   get boothView() { return { pan: +boothView.pan.toFixed(3), panT: +boothView.panT.toFixed(3), tilt: +boothView.tilt.toFixed(3), tiltT: +boothView.tiltT.toFixed(3), zoomMul: +boothView.zoomMul.toFixed(3) }; },
   get previewTransform() { return previewChar ? { x: +previewChar.position.x.toFixed(3), ry: +previewChar.rotation.y.toFixed(3), celebrate: !!previewChar.userData.celebrate } : null; },
