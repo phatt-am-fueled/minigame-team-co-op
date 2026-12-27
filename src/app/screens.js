@@ -461,6 +461,7 @@ function appendTeamRows(team, players, teamMode = false, bossMode = false) {
     }
     row.appendChild(emojiImg(p.emoji, { color: p.faceTint, size: 18 }));
     row.appendChild(el('span', 'row-name', p.name + (p.isBot ? ' (AI)' : '')));
+    row.appendChild(el('span', 'row-dot'));
     row.appendChild(p.host ? el('span', 'row-crown', '👑') : el('span', 'row-status', p.ready ? '✓' : '·'));
     rows.push(row);
   }
@@ -478,11 +479,9 @@ function appendTeamRows(team, players, teamMode = false, bossMode = false) {
 }
 
 const HOW_TO_STEPS = [
-  'เดินเข้าลานไม้ READY ฝั่งซ้าย = พร้อมเล่น (โหมดทีม: ซ้ายแดง / ขวาน้ำเงิน)',
-  'โฮสต์กด START GAME ที่แผงขวา → หน้าจอ capture นับถอยหลัง 4 วิ',
-  'คนไม่พร้อม = ผู้ชม (spectator)',
-  'โฮสต์เปลี่ยนโหมด/กติกาที่ปุ่ม CUSTOM บนการ์ดโหมด',
-  'จบรอบ → ดูอันดับ แล้วกลับ lobby',
+  'เดินขึ้นลานไม้ตรงกลางเพื่อ "พร้อมเล่น"',
+  'รอหัวห้องกด START GAME ด้านล่าง',
+  'พิมพ์คำให้ไวและถูกต้องที่สุดในเวลาที่กำหนด',
 ];
 
 function modeMetaLine(mode, settings) {
@@ -502,6 +501,7 @@ export function refreshLobbyModeInfo(hud, mode, settings) {
   if (mi.sig === sig) return;
   mi.sig = sig;
   mi.heroIco.textContent = mode.icon || '🎮';
+  mi.heroIco.classList.toggle('is-glyph', /^[A-Za-z0-9]{1,3}$/.test(mode.icon || ''));
   mi.heroName.textContent = mode.name || '';
   mi.heroDesc.textContent = mode.desc || '';
   mi.heroMeta.replaceChildren();

@@ -31,7 +31,7 @@ export const RANDOM_NAMES = ['Noob', 'Chaos', 'Pom', 'Kid', 'Jub', 'Bibi', 'Mona
 // ── โหมดเกม: "พิมพ์เร็ว" แยกเป็น 3 รูปแบบด้านใน ──
 //   normal = ต่างคนต่างพิมพ์ 1 นาที | attack = ทุกคนสู้กันเอง (HP = เวลา) | team = แดง vs น้ำเงิน
 export const MODES = [
-  { id: 'normal', name: 'พิมพ์เร็ว ปกติ', icon: '⌨️', color: '#1368ce', durSec: 60,
+  { id: 'normal', name: 'พิมพ์เร็ว ปกติ', icon: 'Aa', color: '#1368ce', durSec: 60,
     desc: 'ต่างคนต่างพิมพ์ 1 นาที ใครคะแนนสูงสุดชนะ',
     rules: ['พิมพ์คำให้ตรงกับคำที่โชว์', 'ครบคำ = คะแนน (คำยาวแต้มมาก)', 'ครบ 1 นาที ใครคะแนนสูงสุดชนะ'],
     variant: 'normal', teams: false },

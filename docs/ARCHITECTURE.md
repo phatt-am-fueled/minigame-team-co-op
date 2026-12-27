@@ -90,9 +90,9 @@ export class ExampleRound {
 
 ## 6. ฉาก 3D — `src/shared/game/world.js`
 - `buildBooth()`, `buildLobby(mode, settings)`, `buildArena()`, `createResultPodium()`
-- **โซนในล็อบบี้:** `READY_ZONE {x:0,z:2.0,w:11.4,d:6.4}` (ลานไม้ผืนใหญ่กึ่งกลางหาด — โหมดทีม/บอสแบ่งซ้าย A แดง / ขวา B น้ำเงิน ด้วยตาข่ายกลางลาน x = 0) · สล็อตเกิดขยับลงใต้ลาน `SPAWN_SLOTS` z≈10.3–10.9 · ไม่มีแผ่น START/CUSTOM บนหาด (อยู่บนแผงขวาทั้งหมด)
+- **โซนในล็อบบี้:** `READY_ZONE {x:0,z:2.0,w:11.4,d:6.4}` (พรม READY เต็มผืน 10.8×5.8)` (ลานไม้ผืนใหญ่กึ่งกลางหาด — โหมดทีม/บอสแบ่งซ้าย A แดง / ขวา B น้ำเงิน ด้วยตาข่ายกลางลาน x = 0) · สล็อตเกิดขยับลงใต้ลาน `SPAWN_SLOTS` z≈10.3–10.9 · ไม่มีแผ่น START/CUSTOM บนหาด (อยู่บนแผงขวาทั้งหมด)
 - `clampLobby(x,z)` จำกัดพื้นที่เดิน, `lobbySpawnSlot(i)` ช่องเกิด 12 ช่อง, `readyLaneOf(p)` → `'A'|'B'|null` (ซ้าย/ขวาของตาข่ายกลางลาน), `readyLaneSpot(lane,k)` → ช่องยืน 2×5 ต่อฝั่ง · รั้วเชือกเสาหลายต้นรอบขอบลานกว้าง (เว้นช่องทางเข้าหน้ากลาง 3.8 ยูนิต) · ready เป็นแบบเรียลไทม์ (ยืนบนลาน = พร้อม, เดินออก = หลุดทันที)
-- `rebuildLobbyModePanels(lobby, mode, settings)` อัปเดตพรม/ตาข่าย/ป้าย/ธงบนลาน READY ตามโหมด (เขียว / ซ้ายแดง-ขวาน้ำเงิน / ซ้ายฟ้า-ขวาแดง) โดยไม่สร้างฉากใหม่
+- `rebuildLobbyModePanels(lobby, mode, settings)` อัปเดตพรม/ตาข่าย/ป้าย/ธงบนลาน READY ตามโหมด (เขียว / ซ้ายแดง-ขวาน้ำเงิน / ซ้ายฟ้า-ขวาแดง) โดยไม่สร้างฉากใหม่ — พรมมีแค่ชื่อโหมดใหญ่ (READY / TEAM A / TEAM B) อยู่ครึ่งหลังของพรม พื้นที่ด้านหน้าโล่งให้ผู้เล่นยืน; ป้ายไม้ตั้งพื้นย้ายไป**ด้านข้างลาน** (ซ้าย solo; ซ้าย TEAM A / ขวา TEAM B) ไม่บังคนยืนกลาง; `SPAWN_SLOTS` อยู่บนทรายหน้าลาน (z≈10.55–11.15) แยกชัดจากคนที่ขึ้นลานแล้ว
 - ฉากประกอบ: ลานไม้ + รั้วเชือก (`buildReadyDeck`), ท่าเรือกลางอ่าว + เรือสปีดโบ๊ทผูกท่า/เรือพาย, เรือหัวโทงฝั่งขวา, โขดหินมนขนาบท่าเรือ, โฟมคลื่นริมหาด, ร่ม/เก้าอี้/โต๊ะเครื่องดื่มริมซ้าย, ปาล์มเอน + ปราสาททราย/ผ้าเช็ดตัว/ลูกบอลริมขวา
 - ฉากโทนทะเล: อ่าวเสี้ยว `shoreZ(x)`, ท่าเรือไม้, เกาะ+ประภาคาร, เรือใบ, เมฆ, พระอาทิตย์, พร็อพชายหาด — กล้องล็อบบี้ก้ม 27.5° (`CAM_OFFSET_Y/Z` ใน App.js) เพื่อเห็นหน้าตัวละครชัดและให้เส้นขอบฟ้าติดขอบบน
 
@@ -111,6 +111,7 @@ export class ExampleRound {
 - **ลากกล้อง (มือถือ+เดสก์ท็อป) — เลื่อนซ้าย-ขวา + ก้มเงยเล็กน้อย "ไม่หมุนมุม/hันกล้อง":** `#ui > .lobby-hud/.screen.home/.screen.join/.screen.custom { pointer-events:none }` + แผง/ปุ่ม auto; CSS `canvas{touch-action:none}`; ใช้ pointer events ชุดเดียวบน `renderer.domElement` (mouse + touch + pinch), OrbitControls ปิดถาวร (`controlsO.enabled=false`, ไม่เรียก update)
   - lobby: `lobbyView {pan,panT,tilt,tiltT}` — ลากซ้าย/ขวาเลื่อนกล้องขนานแกน X (`camX = lookAtX = CAM.target.x + pan`, clamp ±3.2 world, แปลง px→world ตาม zoom/ระยะ), ลากขึ้น/ลง tilt หมุน offset รอบแกน X (`±0.13 rad ≈ 7.5°`, สูตร y'=9cosθ−17.3sinθ · z'=9sinθ+17.3cosθ) → เงย/ก้มอย่างเดียว ไม่มี yaw; wheel เดิม + pinch ปรับ CAM.zoom (0.28–1.1); dblclick reset
   - booth (home/join/customize): `boothView {pan,panT,tilt,tiltT,zoomMul}` ทับ base pose (`homeBoothPose` / `customBoothPose`) ใน `applyBoothUserView()` ทุกเฟรม: pan เลื่อน cam+target ตามเวกเตอร์ขวาในระนาบ XZ (clamp ±1.05 customize / ±2.2 home), tilt หมุน offset รอบแกนขวา ±0.11 rad ( เงย/ก้ม ไม่เปลี่ยน yaw), wheel/pinch ปรับ zoomMul 0.72–1.45; dblclick reset; `resetBoothView()` ทุกครั้งเข้า home/join/customize; anchors UI (`--pv-*`) อัปเดตตามกล้องที่เลื่อน
+- **UI polish:** HOW TO เหลือ 3 ข้อสั้น (ขึ้นลาน/รอ START/พิมพ์ไว); รายชื่อผู้เล่นมี `.row-dot` ไฟสถานะเขียวเรืองแสง + การ์ดขอบเขียวเมื่อพร้อม (เทาเมื่อยังไม่พร้อม); โหมด normal ใช้ไอคอน `Aa` (`.lp-hero-ico.is-glyph` พื้นเหลือง ตัวดำ)
 
 ## 7. กล้อง/เลย์เอาต์
 - เดสก์ท็อปเท่านั้น: เวที 3D ซ้าย ~60% + แผงข้อมูลขวา 40% (`lobbyPanelW()` / `applyViewport()` ใน App.js)
