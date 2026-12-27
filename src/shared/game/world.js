@@ -743,41 +743,56 @@ function zoneTexture(w, d, color, label, sub) {
   return t;
 }
 
-// ── สัญลักษณ์มงกุฎจาง ๆ บนลานไม้ (แทนตัวหนังสือ READY กลางพื้น) ──
-// แคนวาสสูง 1.6 เท่าของกว้าง ชดเชยกล้องก้มต่ำ → บนจอวงแหวนดูเป็นวงกลม
-function readyEmblemTexture(color = '#ffffff') {
-  const W = 512, H = 820;
+// ── ลายบนลานไม้: มงกุฎ + คำ READY / TEAM A / TEAM B เรืองแสงจาง ๆ (แทนป้ายไม้ตั้งพื้น) ──
+// แคนวาสกว้าง 1024 × สูง 640 (วางบนระนาบลึก ~0.97 เท่าของกว้าง → ชดเชยกล้องก้มต่ำ ตัวหนังสือได้สัดส่วนบนจอ)
+function readyDeckLabelTexture(label = 'READY', color = '#2BFFD0') {
+  const W = 1024, H = 640;
   const c = document.createElement('canvas'); c.width = W; c.height = H;
   const x = c.getContext('2d');
-  const cx = W / 2, cy = H / 2;
+  const cx = W / 2, cy = H / 2 + 28;
   x.clearRect(0, 0, W, H);
-  // วงแหวนหลัก (ขาวจาง) + วง accent บาง
-  x.lineWidth = 9; x.strokeStyle = 'rgba(255,255,255,0.26)';
-  x.beginPath(); x.ellipse(cx, cy, 200, 336, 0, 0, Math.PI * 2); x.stroke();
-  x.globalAlpha = 0.5; x.lineWidth = 4; x.strokeStyle = color;
-  x.beginPath(); x.ellipse(cx, cy, 180, 302, 0, 0, Math.PI * 2); x.stroke();
+  // วงแหวนจางรอบลาย
+  x.lineWidth = 5; x.strokeStyle = 'rgba(255,255,255,0.16)';
+  x.beginPath(); x.ellipse(cx, cy - 12, 452, 252, 0, 0, Math.PI * 2); x.stroke();
+  x.globalAlpha = 0.42; x.lineWidth = 3; x.strokeStyle = color;
+  x.beginPath(); x.ellipse(cx, cy - 12, 408, 222, 0, 0, Math.PI * 2); x.stroke();
   x.globalAlpha = 1;
-  // จุดประดับ 8 ตำแหน่งรอบวง
-  for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * Math.PI * 2 - Math.PI / 2;
-    const px = cx + Math.cos(a) * 190, py = cy + Math.sin(a) * 319;
-    x.globalAlpha = i % 2 ? 0.5 : 0.55;
-    x.fillStyle = i % 2 ? color : '#ffffff';
-    x.beginPath(); x.arc(px, py, i % 2 ? 5 : 7, 0, Math.PI * 2); x.fill();
-  }
-  x.globalAlpha = 1;
-  // มงกุฎตรงกลาง (จาง)
-  x.save(); x.translate(cx, cy - 16); x.scale(1.02, 1.22);
-  drawCrownGlyph(x, 0, 0, 98, 'rgba(255,255,255,0.34)');
+  // มงกุฎเล็กด้านบน
+  x.save(); x.translate(cx, cy - 132); x.scale(1, 0.92);
+  drawCrownGlyph(x, 0, 0, 38, 'rgba(255,255,255,0.5)');
   x.restore();
-  // ขีด accent สั้น ๆ ใต้มงกุฎ + ดาวสามดวง
-  x.globalAlpha = 0.5; x.fillStyle = color;
-  x.beginPath(); x.roundRect(cx - 70, cy + 104, 140, 9, 5); x.fill();
-  for (const dx of [-44, 0, 44]) {
-    const sx = cx + dx, sy = cy + 144 + (dx === 0 ? -8 : 0);
+  // คำหลัก: เรืองแสง accent + ตัวอักษรขาวนวล (ไม่ดำทึบแบบป้ายโฆษณา)
+  let fs = 200;
+  const maxW = 860;
+  x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round';
+  const setFont = () => { x.font = '900 ' + fs + 'px ' + READY_FONT; x.letterSpacing = '10px'; };
+  setFont();
+  if (x.measureText(label).width > maxW) { fs = Math.floor(fs * maxW / x.measureText(label).width); setFont(); }
+  const ty = cy + 22;
+  // ชั้นเรืองแสง (shadow blur สี accent)
+  x.save();
+  x.shadowColor = color; x.shadowBlur = 46;
+  x.fillStyle = 'rgba(255,255,255,0.30)';
+  x.fillText(label, cx + 5, ty);
+  x.shadowBlur = 22;
+  x.fillStyle = 'rgba(255,255,255,0.5)';
+  x.fillText(label, cx + 5, ty);
+  x.restore();
+  // เส้นขอบ accent บาง + ตัวอักษรขาวนวล
+  x.lineWidth = 5; x.strokeStyle = color; x.globalAlpha = 0.55;
+  x.strokeText(label, cx + 5, ty);
+  x.globalAlpha = 1;
+  x.fillStyle = 'rgba(255,255,255,0.74)';
+  x.fillText(label, cx + 5, ty);
+  x.letterSpacing = '0px';
+  // ขีด accent + ดาว 3 ดวงด้านล่าง
+  x.globalAlpha = 0.55; x.fillStyle = color;
+  x.beginPath(); x.roundRect(cx - 64, cy + 134, 140, 7, 4); x.fill();
+  for (const dx of [-42, 6, 54]) {
+    const sx = cx + dx, sy = cy + 166 + (dx === 6 ? -7 : 0);
     x.beginPath();
     for (let k = 0; k < 8; k++) {
-      const r = k % 2 ? 3.6 : 8.5;
+      const r = k % 2 ? 3.2 : 8;
       const a = (k / 8) * Math.PI * 2 - Math.PI / 2;
       if (k === 0) x.moveTo(sx + Math.cos(a) * r, sy + Math.sin(a) * r);
       else x.lineTo(sx + Math.cos(a) * r, sy + Math.sin(a) * r);
@@ -789,6 +804,8 @@ function readyEmblemTexture(color = '#ffffff') {
   t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }
+// ตัวหนังสือบน texture ใช้ฟอนต์เดียวกับ UI (ประกาศไว้ก่อนหน้าแล้ว)
+const READY_FONT = 'ui-sans-serif, "Apple Color Emoji", "Noto Color Emoji", sans-serif';
 
 // ── ลายแผ่นไม้ระแนงของลาน READY (canvas texture) ──
 function deckPlankTexture() {
@@ -1009,12 +1026,12 @@ function rebuildReadyZone(parent, mode) {
     zone.add(m);
   };
 
-  // ลายมงกุฎจาง ๆ บนพื้นไม้
-  const addEmblem = (cx, cz, width, color) => {
-    const depth = width * 1.6;
+  // ลายมงกุฎ + คำ READY / TEAM A / TEAM B บนพื้นไม้ (ระนาบลึก 0.97 เท่าของกว้าง → บนจอได้สัดส่วน)
+  const addDeckLabel = (cx, cz, width, label, color) => {
+    const depth = width * 0.97;
     const m = new THREE.Mesh(
       new THREE.PlaneGeometry(width, depth),
-      new THREE.MeshBasicMaterial({ map: readyEmblemTexture(color), transparent: true, opacity: 0.92, depthWrite: false, fog: false, toneMapped: false })
+      new THREE.MeshBasicMaterial({ map: readyDeckLabelTexture(label, color), transparent: true, opacity: 1, depthWrite: false, fog: false, toneMapped: false })
     );
     m.rotation.x = -Math.PI / 2; m.position.set(cx, 0.072, cz); m.renderOrder = 2;
     zone.add(m);
@@ -1054,14 +1071,11 @@ function rebuildReadyZone(parent, mode) {
     [side * hwN, hdN - cN], [side * (hwN - cN), hdN], [0, hdN],
   ].map(([px, pz]) => [RZ.x + px, RZ.z + pz]);
 
-  const sideSignX = hw + 1.5;
-  const sideSignZ = RZ.z + 0.5;
   const flagZ = RZ.z - hd - 0.82;
   if (!lay.split) {
     addGlow(RZ.x, RZ.z, lay.neon, RZ.w + 4.2, RZ.d + 3.0, 0.18);
-    addEmblem(RZ.x, RZ.z, 2.5, lay.neon);
+    addDeckLabel(RZ.x, RZ.z, 4.5, 'READY', lay.neon);
     addNeon(fullNeonPts, true, lay.neon, 0);
-    addWoodSign(zone, { x: RZ.x - sideSignX, y: 0.1, z: sideSignZ, rotY: 0.08, w: 2.55, h: 0.95, title: 'READY', sub: 'ขึ้นลานไม้ = พร้อมเล่น', color: '#00E0A4' });
     addFlag(zone, { x: RZ.x - 2.85, z: flagZ, color: '#00E0A4' });
     addFlag(zone, { x: RZ.x + 2.85, z: flagZ, color: '#00E0A4' });
   } else {
@@ -1072,9 +1086,8 @@ function rebuildReadyZone(parent, mode) {
       const cx = RZ.x + dir * (gap / 2 + halfW / 2);
       const neonColor = h.neon || h.color;
       addGlow(cx, RZ.z, neonColor, halfW + 3.2, RZ.d + 2.8, 0.18);
-      addEmblem(cx, RZ.z, 2.05, neonColor);
+      addDeckLabel(cx, RZ.z, 3.6, h.title, neonColor);
       addNeon(halfNeonPts(dir), false, neonColor, dir * 0.7);
-      addWoodSign(zone, { x: dir * sideSignX, y: 0.1, z: sideSignZ, rotY: dir * 0.08, w: 2.4, h: 0.92, title: h.title, sub: h.sub, color: h.color });
       addFlag(zone, { x: RZ.x + dir * 2.85, z: flagZ, color: neonColor });
     });
     addBeachNet(zone, { x: RZ.x, z1: RZ.z - hd + 0.35, z2: RZ.z + hd - 0.35 });
