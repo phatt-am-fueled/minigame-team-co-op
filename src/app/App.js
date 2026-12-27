@@ -87,7 +87,7 @@ renderer.domElement.addEventListener('wheel', (e) => {
 // ── กล้อง: ลากเพื่อ "เลื่อนซ้าย-ขวา" + "ก้ม-เงยเล็กน้อย" (ไม่หมุนหันกล้อง) + pinch/wheel ซูม ──
 const LOBBY_PIVOT_Y = 2.4;
 const LOBBY_OY = 9.0, LOBBY_OZ = 17.3;   // ระยะ offset ตั้งต้นจากจุดโฟกัส (สูง 9 · ถอยหลัง 17.3)
-const LOBBY_PAN_MAX = 3.2, LOBBY_TILT_MAX = 0.13;
+const LOBBY_PAN_MAX = 4.4, LOBBY_TILT_MAX = 0.16;
 const lobbyView = { pan: 0, panT: 0, tilt: 0, tiltT: 0, pointers: new Map(), pinchDist: 0, pinchZoom: 0 };
 function resetLobbyView() {
   lobbyView.pan = lobbyView.panT = 0;
@@ -993,7 +993,7 @@ function syncLobbyMobileZoom(force = false) {
   if (!force && lastLobbyMobile === mob) return;
   lastLobbyMobile = mob;
   if (phase !== 'lobby') return;
-  CAM.zoom = mob ? 0.9 : 0.385;
+  CAM.zoom = mob ? 0.86 : 0.37;
   CAM.target.set(0, 0, mob ? 2.6 : 2.6);
   resetLobbyView();
 }
