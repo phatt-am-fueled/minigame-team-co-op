@@ -828,12 +828,16 @@ function renderHome() {
   lobbyWorld.visible = false;
   arena.visible = false;
   cameraView('booth');
-  // ยังไม่ได้ตั้งชื่อ = โชว์ตัวอย่างสุ่ม · แต่งตัวแล้ว = โชว์ตัวละครจริงของผู้เล่น (ตรงกับที่แต่ง)
-  setPreview(profile.name ? profile : PRESETS[['player', 'sunny', 'mika', 'boss'][Math.floor(Math.random() * 4)]], -1.3);
+  // เริ่มต้นครั้งแรก (ยังไม่มีชื่อ) → สุ่มลุค+ชื่อจากตัวอย่าง แล้วใส่ทั้ง profile และช่องกรอกให้ตรงกันทันที
+  if (!profile.name) {
+    const picked = PRESETS[['player', 'sunny', 'mika', 'boss'][Math.floor(Math.random() * 4)]];
+    profile = { ...profile, ...picked };
+  }
+  setPreview(profile, -1.3);
   sm.show('home', () => S.homeScreen({
     draft: profile,
     setName: (n) => { profile = { ...profile, name: n }; if (previewChar) setCharacterName(previewChar, n); else setPreview(profile, -1.3); },
-    onPreset: (p) => setPreview(p),
+    onPreset: (p) => { profile = { ...profile, ...p }; setPreview(profile, -1.3); },
     onEdit: () => renderCustomize('home'),
     onCreate: () => {
       if (!profile.name) { renderCustomize('home'); return; }
