@@ -1,12 +1,12 @@
 // ── App: full loop (HOME→สร้าง/join→CUSTOMIZE→LOBBY free-roam→GAME/spectator) ──
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { createCharacter, tickCharacter, hopCharacter, setBaseY, setHostCrown, setReadyBadge, setHostCountBadge, makeEmojiSprite, setGhost, setCharacterName } from '../shared/game/character3d.js';
+import { createCharacter, tickCharacter, hopCharacter, setBaseY, setHostCrown, setReadyBadge, setReadyRingColor, setHostCountBadge, makeEmojiSprite, setGhost, setCharacterName } from '../shared/game/character3d.js';
 import { createRound } from '../minigame/registry.js';
 import { BOSS_TUNE } from '../minigame/boss/index.js';
 import {
   buildBooth, buildArena, buildLobby, PODS, BOSS_POS,
-  LOBBY, READY_ZONE, SPAWN, inReadyZone, readyLaneOf, readyLaneSpot, clampLobby, lobbySpawnSlot, animateLobbyLife, setReadyZoneEnergy,
+  LOBBY, READY_ZONE, SPAWN, inReadyZone, readyLaneOf, readyLaneSpot, readyZoneLayout, clampLobby, lobbySpawnSlot, animateLobbyLife, setReadyZoneEnergy,
   rebuildLobbyModePanels, createResultPodium, layoutResultPodium,
 } from '../shared/game/world.js';
 import { ScreenManager, toast, confetti } from '../shared/ui/ui.js';
@@ -23,24 +23,24 @@ const scene = new THREE.Scene();
   bgc.width = 16; bgc.height = 256;
   const bx = bgc.getContext('2d');
   const bg = bx.createLinearGradient(0, 0, 0, 256);
-  bg.addColorStop(0, '#0ea5e9');
-  bg.addColorStop(0.45, '#38bdf8');
-  bg.addColorStop(0.8, '#7dd3fc');
-  bg.addColorStop(1, '#e0f2fe');
+  bg.addColorStop(0, '#0a57a6');
+  bg.addColorStop(0.4, '#0f8bd6');
+  bg.addColorStop(0.78, '#35b4ea');
+  bg.addColorStop(1, '#bfeafb');
   bx.fillStyle = bg;
   bx.fillRect(0, 0, 16, 256);
   const bgt = new THREE.CanvasTexture(bgc);
   bgt.colorSpace = THREE.SRGBColorSpace;
   scene.background = bgt;
 }
-scene.fog = new THREE.Fog('#c7ecfb', 34, 125);
+scene.fog = new THREE.Fog('#cfeeff', 40, 145);
 
 const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('canvas'), antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.12;
+renderer.toneMappingExposure = 1.14;
 renderer.autoClear = false;   // Fight Boss แบ่งจอ 2 วิว: เคลียร์เองครั้งเดียวแล้วเรนเดอร์ 2 กล้อง
 
 const FRUST = 7;
@@ -76,7 +76,7 @@ const CAM_OFFSET_Y = 11.40, CAM_OFFSET_Z = 17.30;   // ก้ม 27.5° จา�
 const CAM = {
   target: new THREE.Vector3(0, 0, 0),
   offset: new THREE.Vector3(0, CAM_OFFSET_Y, CAM_OFFSET_Z),
-  zoom: 0.385,  // อ่าวเสี้ยว: ลาน READY ไม้ฝั่งซ้าย + ท่าเรือ/เรือสปีดโบ๊ทกลาง + ปาล์ม/พร็อพขวา + ทะเล/เกาะ/ประภาคารติดขอบฟ้า
+  zoom: 0.375,  // อ่าวเสี้ยว: ลาน READY ไม้ฝั่งซ้าย + ท่าเรือ/เรือสปีดโบ๊ทกลาง + ปาล์ม/พร็อพขวา + ทะเล/เกาะ/ประภาคารติดขอบฟ้า
 };
 renderer.domElement.addEventListener('wheel', (e) => {
   if (phase !== 'lobby') return;
@@ -135,7 +135,7 @@ function applyBoothUserView() {
 
 renderer.domElement.style.touchAction = 'none';
 function activeDragView() {
-  if (phase === 'lobby' && !lobbyStart) return lobbyView;
+  if (phase === 'lobby' && !lobbyStart && !lobbyIntro.active) return lobbyView;
   if ((phase === 'home' || phase === 'join' || phase === 'customize') && !boothAnim) return boothView;
   return null;
 }
@@ -152,7 +152,7 @@ renderer.domElement.addEventListener('pointerdown', (e) => {
   }
 });
 renderer.domElement.addEventListener('pointermove', (e) => {
-  const isLobby = phase === 'lobby' && !lobbyStart;
+  const isLobby = phase === 'lobby' && !lobbyStart && !lobbyIntro.active;
   const isBooth = (phase === 'home' || phase === 'join' || phase === 'customize') && !boothAnim;
   const V = isLobby ? lobbyView : isBooth ? boothView : null;
   if (!V) return;
@@ -194,7 +194,7 @@ renderer.domElement.addEventListener('pointerup', dragPointerEnd);
 renderer.domElement.addEventListener('pointercancel', dragPointerEnd);
 renderer.domElement.addEventListener('lostpointercapture', dragPointerEnd);
 renderer.domElement.addEventListener('dblclick', () => {
-  if (phase === 'lobby' && !lobbyStart) resetLobbyView();
+  if (phase === 'lobby' && !lobbyStart && !lobbyIntro.active) resetLobbyView();
   else if ((phase === 'home' || phase === 'join' || phase === 'customize') && !boothAnim) resetBoothView();
 });
 renderer.domElement.addEventListener('wheel', (e) => {
@@ -223,29 +223,31 @@ function followPlayer(dt) {
   clampCamTarget();
 }
 
-const ambient = new THREE.AmbientLight('#fff7ed', 0.55);
+const ambient = new THREE.AmbientLight('#fff6e6', 0.5);
 scene.add(ambient);
-const hemi = new THREE.HemisphereLight('#e0f2fe', '#fde68a', 0.85);
+const hemi = new THREE.HemisphereLight('#dff4ff', '#ffe3a8', 0.8);
 scene.add(hemi);
-const sun = new THREE.DirectionalLight('#fff3d6', 2.7);
-sun.position.set(11, 15, 7);
+// แดดอุ่นเฉียงจากด้านบนขวา (ด้านหลังขวาเล็กน้อย) → เงาทอดเฉียงลงบนทรายให้เห็นชัด
+const sun = new THREE.DirectionalLight('#fff1cf', 3.0);
+sun.position.set(13, 16, -3.5);
 sun.castShadow = true;
 sun.shadow.mapSize.width = 2048;
 sun.shadow.mapSize.height = 2048;
 sun.shadow.camera.near = 0.5;
-sun.shadow.camera.far = 55;
-sun.shadow.camera.left = -18;
-sun.shadow.camera.right = 18;
-sun.shadow.camera.top = 18;
-sun.shadow.camera.bottom = -18;
-sun.shadow.bias = -0.0004;
-sun.shadow.normalBias = 0.02;
+sun.shadow.camera.far = 62;
+sun.shadow.camera.left = -21;
+sun.shadow.camera.right = 21;
+sun.shadow.camera.top = 21;
+sun.shadow.camera.bottom = -21;
+sun.shadow.bias = -0.00045;
+sun.shadow.normalBias = 0.028;
 scene.add(sun);
-const rim = new THREE.DirectionalLight('#bae6fd', 0.9);
-rim.position.set(-7, 6, -6);
+// ไฟ補充ด้านหน้า (โทนอุ่นนวล) ให้หน้าตัวละคร/ป้ายยังสว่าง ไม่มืดเพราะแดดอยู่ด้านหลัง
+const rim = new THREE.DirectionalLight('#cfeeff', 0.7);
+rim.position.set(-8, 7, -7);
 scene.add(rim);
-const fill = new THREE.DirectionalLight('#fef3c7', 0.55);
-fill.position.set(0, 2, 9);
+const fill = new THREE.DirectionalLight('#fff4de', 0.75);
+fill.position.set(2, 6, 14);
 scene.add(fill);
 
 // ── โลก: booth / lobby / arena สลับซ่อน ──
@@ -765,9 +767,20 @@ function cameraView(mode) {
 
 // ── free-roam input ──
 const keys = new Set();
+// ใช้ e.code (ตำแหน่งปุ่มจริง) แทน e.key — เล่นได้แม้คีย์บอร์ดตั้งภาษาไทย (e.key จะเป็น 'ไ','ฟ','หว','ก' แทน wasd)
+const CODE_TOKEN = {
+  KeyW: 'w', KeyA: 'a', KeyS: 's', KeyD: 'd',
+  ArrowUp: 'arrowup', ArrowDown: 'arrowdown', ArrowLeft: 'arrowleft', ArrowRight: 'arrowright',
+  Space: ' ', KeyQ: 'q', KeyE: 'e',
+};
+function keyToken(e) {
+  if (e.code && CODE_TOKEN[e.code]) return CODE_TOKEN[e.code];
+  const k = (e.key || '').toLowerCase();
+  return k === 'spacebar' ? ' ' : k;
+}
 
 window.addEventListener('keydown', (e) => {
-  const k = e.key.toLowerCase();
+  const k = keyToken(e);
   if (phase === 'lobby') {
     if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) {
       e.preventDefault();
@@ -781,25 +794,82 @@ window.addEventListener('keydown', (e) => {
       const obj = playerObjs.get('you');
       if (obj) hopCharacter(obj);
     }
-    if (k === 'm') { audio.toggle(); toast(audio.sfxOn ? '🔊 เปิดเสียง' : '🔇 ปิดเสียง', 800); }
   }
   if (k === 'escape') onBackPressed();
 });
 window.addEventListener('keyup', (e) => {
-  keys.delete(e.key.toLowerCase());
+  keys.delete(keyToken(e));
 });
 
 function eatKeys() { keys.clear(); }
+
+// ── ปุ่มควบคุมบนจอ (มือถือ): จอยซ้ายเดิน + ปุ่มกระโดดขวา (วางในพื้นที่ฉาก 3D เหนือแผงเมนู) ──
+const joy = { active: false, id: null, x: 0, y: 0 };
+let padEl = null, padJoy = null, padKnob = null, padJump = null;
+function resetJoy() {
+  joy.active = false; joy.id = null; joy.x = 0; joy.y = 0;
+  if (padKnob) padKnob.style.transform = '';
+  if (padJoy) padJoy.classList.remove('drag');
+}
+function ensureLobbyPad() {
+  if (padEl) return padEl;
+  padEl = document.createElement('div');
+  padEl.className = 'lobby-pad';
+  padEl.innerHTML = '<div class="joy" aria-label="จอยเดิน"><div class="joy-knob"></div><span class="joy-ring"></span></div>'
+    + '<button type="button" class="jump-btn" aria-label="กระโดด"><b>⤒</b><span>กระโดด</span></button>';
+  document.body.appendChild(padEl);
+  padJoy = padEl.querySelector('.joy');
+  padKnob = padEl.querySelector('.joy-knob');
+  padJump = padEl.querySelector('.jump-btn');
+  const R = 42;
+  const setFromEvent = (e) => {
+    const r = padJoy.getBoundingClientRect();
+    const dx = e.clientX - (r.left + r.width / 2);
+    const dy = e.clientY - (r.top + r.height / 2);
+    const d = Math.hypot(dx, dy) || 1;
+    const k = Math.min(1, R / d);
+    const kx = dx * k, ky = dy * k;
+    padKnob.style.transform = 'translate(' + kx.toFixed(1) + 'px,' + ky.toFixed(1) + 'px)';
+    joy.x = kx / R; joy.y = ky / R;
+  };
+  padJoy.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    joy.active = true; joy.id = e.pointerId;
+    try { padJoy.setPointerCapture(e.pointerId); } catch {}
+    padJoy.classList.add('drag');
+    setFromEvent(e);
+  });
+  padJoy.addEventListener('pointermove', (e) => { if (joy.active && e.pointerId === joy.id) setFromEvent(e); });
+  const end = (e) => { if (joy.active && (!e || e.pointerId === joy.id)) resetJoy(); };
+  padJoy.addEventListener('pointerup', end);
+  padJoy.addEventListener('pointercancel', end);
+  padJoy.addEventListener('lostpointercapture', end);
+  padJump.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    const obj = playerObjs.get('you');
+    if (obj) { hopCharacter(obj); sfx.click(); }
+  });
+  return padEl;
+}
+function updateLobbyPad() {
+  const show = phase === 'lobby' && !lobbyStart && !lobbyIntro.active && isMobilePortrait();
+  if (!show && !padEl) return;
+  ensureLobbyPad();
+  const cur = padEl.classList.contains('on');
+  if (show !== cur) padEl.classList.toggle('on', show);
+  if (!show && joy.active) resetJoy();
+}
 
 function onBackPressed() {
   if (lobbyStart || boothAnim) return;   // กำลังนับถอยหลัง/กำลังเปลี่ยนฉาก — ปิดไม่ได้
   if (phase === 'customize') return;   // ใช้ปุ่ม ✓ ตกลงในหน้าต่างแต่งตัวแทน
   if (document.getElementById('audio-panel')) { hideAudioPanel(); return; }
+  if (document.getElementById('controls-modal')) { closeControlsModal(); return; }
   if (document.getElementById('mode-panel')) { hideModePanel(); return; }
   if (phase === 'join') { renderHome(); return; }
   if (phase === 'customize' && lastScreenBefore === 'join') { renderJoin(); return; }
   if (phase === 'customize') { renderHome(); return; }
-  if (phase === 'lobby') renderHome();
+  if (phase === 'lobby') beginHomeTransition(() => renderHome());
 }
 
 let lastScreenBefore = 'home';
@@ -816,6 +886,7 @@ function renderHome() {
   netClose();
   S.unbindBoss();
   boothAnim = null; leavingCustomize = false; previewSpin = null;
+  finishLobbyIntro();
   resetBoothView();
   phase = 'home';
   syncBoothDecor();
@@ -841,20 +912,59 @@ function renderHome() {
     onEdit: () => renderCustomize('home'),
     onCreate: () => {
       if (!profile.name) { renderCustomize('home'); return; }
-      renderLobby(true);
+      beginLobbyTransition(() => renderLobby(true));
     },
     onJoin: () => {
       if (!profile.name) { renderCustomize('join'); return; }
       renderJoin();
     },
   }));
+  mountHomeAudioTools();
 }
+
+// ── ปุ่มเสียงหน้า home: ลำโพงเปิด/ปิดเสียงด่วน + ⚙ ตั้งค่าเสียง (วางบน body z-index สูง ไม่โดนแผงทับ) ──
+const VOL_ICONS = '<svg class="ic-vol" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/></svg><svg class="ic-vol-off" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51C20.63 14.91 21 13.5 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06c1.38-.31 2.63-.95 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4L9.91 6.09 12 8.18V4z"/></svg>';
+let homeToolsEl = null;
+function ensureHomeAudioTools() {
+  if (homeToolsEl) return homeToolsEl;
+  const box = document.createElement('div');
+  box.className = 'home-audio-tools';
+  box.innerHTML = '<button type="button" class="hat-btn hat-mute" aria-label="เปิด/ปิดเสียง" title="ปิดเสียง">' + VOL_ICONS + '</button>'
+    + '<button type="button" class="hat-btn hat-set" aria-label="ตั้งค่าเสียง" title="ตั้งค่าเสียง">⚙</button>';
+  document.body.appendChild(box);
+  box.querySelector('.hat-mute').addEventListener('click', () => { audio.toggle(); refreshAudioIcons(); if (document.getElementById('audio-panel')) renderAudioPanel(); toast(audio.sfxOn || audio.musicOn ? 'เปิดเสียง' : 'ปิดเสียง', 800); });
+  box.querySelector('.hat-set').addEventListener('click', () => { if (document.getElementById('audio-panel')) { hideAudioPanel(); return; } showAudioPanel(); refreshAudioIcons(); });
+  homeToolsEl = box;
+  return box;
+}
+function updateHomeAudioTools() {
+  const show = phase === 'home';
+  if (!show && !homeToolsEl) return;
+  const el = ensureHomeAudioTools();
+  const cur = el.classList.contains('on');
+  if (show !== cur) el.classList.toggle('on', show);
+}
+function refreshAudioIcons() {
+  const on = audio.sfxOn || audio.musicOn;
+  if (homeToolsEl) {
+    const m = homeToolsEl.querySelector('.hat-mute');
+    if (m) { m.title = on ? 'ปิดเสียง' : 'เปิดเสียง'; m.classList.toggle('muted', !on); }
+    const setBtn = homeToolsEl.querySelector('.hat-set');
+    if (setBtn) setBtn.classList.toggle('open', !!document.getElementById('audio-panel'));
+  }
+  document.querySelectorAll('.gear-btn').forEach((g) => {
+    g.classList.toggle('muted', !on);
+    g.title = on ? 'ตั้งค่าเสียง (เปิดอยู่)' : 'ตั้งค่าเสียง (ปิดเสียง)';
+  });
+}
+function mountHomeAudioTools() { ensureHomeAudioTools(); refreshAudioIcons(); }
 
 function renderJoin() {
   lastScreenBefore = 'home';
   netClose();
   S.unbindBoss();
   boothAnim = null; leavingCustomize = false; previewSpin = null;
+  finishLobbyIntro();
   resetBoothView();
   phase = 'join';
   syncBoothDecor();
@@ -876,7 +986,7 @@ function renderJoin() {
     initial: '',
     onJoin: (code) => {
       roomCode = code;
-      renderLobby(false);
+      beginLobbyTransition(() => renderLobby(false));
     },
     onBack: () => renderHome(),
   }));
@@ -985,6 +1095,256 @@ function leaveCustomize() {
 }
 
 // ── lobby ──
+// ── Scene transition เข้าลอบบี้: คลื่นซัดกวาดจอ → swap ฉากกลางคลื่น → กล้องบินลงหาด → neon power-up → panel slide-in ──
+const REDUCED_MOTION = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+// ── Geometric diagonal bars wipe: แท่งยาวเอียง 5 แท่ง 5 สี ขนาดไม่เท่ากัน วิ่งไถลทแยงทีละแท่ง ──
+// dir +1 = เข้าหน้า lobby (ไถลลง-ขวา ↘) · dir −1 = กลับหน้า home (ย้อนด้าน: ไถลขึ้น-ซ้าย ↖)
+// ความหนา (w): บางเส้นหนาขึ้นเป็น 2 เท่า เพื่อให้คลุมจอ desktop กว้าง ๆ ได้มิด (ผลรวม 2670px · ครอบ 2560 กว่า)
+// เรียงจากซ้าย→ขวา: ม่วงอยู่กลางจอ — ฝั่งซ้าย (620+390=1010) ≈ ฝั่งขวา (420+600=1020) สมดุลกัน
+const GEO_SPEC = [
+  { w: 620, l: 2000, c: '#FFD100' },
+  { w: 390, l: 1880, c: '#00B4F0' },
+  { w: 680, l: 2400, c: '#8B2BFF' },
+  { w: 420, l: 1980, c: '#FF3D3D' },
+  { w: 600, l: 2280, c: '#00E39A' },
+];
+const GEO = (() => {
+  const nb = GEO_SPEC.length, overlap = 10, rad = 28 * Math.PI / 180;
+  const totalW = GEO_SPEC.reduce((a, b) => a + b.w, 0) - (nb - 1) * overlap;
+  const bars = []; let acc = -totalW / 2;
+  for (let k = 0; k < nb; k++) {
+    const c = GEO_SPEC[k];
+    bars.push({ k, w: c.w, l: c.l, c: c.c, s: acc + c.w / 2, M0: c.l / 2 + 760, el: null });
+    acc += c.w - overlap;
+  }
+  const g = { nb, deg: 28, UX: Math.sin(rad), UY: Math.cos(rad), NX: Math.cos(rad), NY: -Math.sin(rad), bars,
+    tin: 0.30, inStag: 0.028, hold: 0.05, outStag: 0.06, tout: 0.36, swap: 0.42 };
+  g.exitStart = g.tin + (nb - 1) * g.inStag + g.hold;      // เริ่มไถลออกของแท่งคิวแรก
+  g.total = g.exitStart + (nb - 1) * g.outStag + g.tout;  // ~1.06 วิ
+  return g;
+})();
+let geoEl = null;
+function ensureGeo() {
+  if (geoEl) return geoEl;
+  geoEl = document.createElement('div');
+  geoEl.className = 'geo-wipe';
+  for (const b of GEO.bars) {
+    const d = document.createElement('div');
+    d.className = 'gbar';
+    d.style.width = b.w + 'px';
+    d.style.height = b.l + 'px';
+    d.style.marginLeft = (-b.w / 2) + 'px';
+    d.style.marginTop = (-b.l / 2) + 'px';
+    d.style.background = b.c;
+    d.style.setProperty('--c', b.c);
+    d.style.zIndex = b.k + 1;
+    geoEl.appendChild(d);
+    b.el = d;
+  }
+  document.body.appendChild(geoEl);
+  return geoEl;
+}
+const easeOutCubic = (u) => 1 - Math.pow(1 - u, 3);
+function geoOffset(t, b, dir) {
+  const ord = dir > 0 ? b.k : (GEO.nb - 1 - b.k);   // ลำดับเหลื่อม: dir −1 กลับด้าน
+  const dIn = ord * GEO.inStag, dOut = ord * GEO.outStag, M0 = b.M0;
+  if (dir > 0) {
+    if (t < dIn) return -M0;
+    if (t < dIn + GEO.tin) return -M0 * (1 - easeOutCubic((t - dIn) / GEO.tin));
+    if (t < GEO.exitStart + dOut) return 0;
+    const u = (t - GEO.exitStart - dOut) / GEO.tout;
+    return u >= 1 ? M0 : M0 * easeInOutCubic(u);
+  }
+  if (t < dIn) return M0;
+  if (t < dIn + GEO.tin) return M0 * (1 - easeOutCubic((t - dIn) / GEO.tin));
+  if (t < GEO.exitStart + dOut) return 0;
+  const u = (t - GEO.exitStart - dOut) / GEO.tout;
+  return u >= 1 ? -M0 : -M0 * easeInOutCubic(u);
+}
+function renderGeo(t, dir) {
+  if (!geoEl) return;
+  if (t <= 0 || t >= GEO.total) { geoEl.classList.remove('on'); return; }
+  geoEl.classList.add('on');
+  const cx = window.innerWidth / 2, cy = window.innerHeight / 2;
+  // จอแคบ (มือถือ) ย่อเฉพาะความหนาแท่ง (ความยาวคงเดิม กันหัว-ท้ายแท่งขาด) · จอกว้าง (desktop >1440) ขยายทั้งแท่งให้คลุมมิด
+  const scW = Math.min(2.2, Math.max(0.46, window.innerWidth / 1440));
+  const scL = Math.max(1, scW);
+  for (const b of GEO.bars) {
+    const m = geoOffset(t, b, dir);
+    const x = cx + b.s * scW * GEO.NX + m * GEO.UX - cx;
+    const y = cy + b.s * scW * GEO.NY + m * GEO.UY - cy;
+    b.el.style.transform = 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px) rotate(-' + GEO.deg + 'deg) scale(' + scW.toFixed(3) + ',' + scL.toFixed(3) + ')';
+  }
+}
+function hideGeo() { if (geoEl) geoEl.classList.remove('on'); }
+
+// ── ตัวช่วยจำวิธีบังคับบนหน้า transition (เดสก์ท็อปเท่านั้น): WASD + Spacebar โชว์เด่นกลางฉาก ค้าง 3 วิ แล้วเฟดออก ──
+const ctrlHint = { active: false, t: 0, hold: 3.0 };
+let ctrlHintEl = null;
+function ensureCtrlHint() {
+  if (ctrlHintEl) return ctrlHintEl;
+  ctrlHintEl = document.createElement('div');
+  ctrlHintEl.className = 'ctrl-hint';
+  ctrlHintEl.innerHTML =
+    '<div class="ch-wrap">'
+    + '<div class="ch-group"><div class="ch-keys">'
+    + '<div class="ch-row ch-row-top"><kbd class="ch-key ch-w">W</kbd></div>'
+    + '<div class="ch-row"><kbd class="ch-key ch-a">A</kbd><kbd class="ch-key ch-s">S</kbd><kbd class="ch-key ch-d">D</kbd></div>'
+    + '</div><div class="ch-lbl">เดิน</div></div>'
+    + '<div class="ch-sep"></div>'
+    + '<div class="ch-group"><kbd class="ch-key ch-space">Spacebar</kbd><div class="ch-lbl">กระโดด</div></div>'
+    + '</div>';
+  document.body.appendChild(ctrlHintEl);
+  return ctrlHintEl;
+}
+function startCtrlHint() {
+  if (isMobilePortrait()) return;             // มือถือมีจอย + ปุ่มกระโดดบนจออยู่แล้ว
+  const el = ensureCtrlHint();
+  ctrlHint.active = true; ctrlHint.t = 0;
+  el.classList.remove('on', 'show');
+  void el.offsetWidth;
+  el.classList.add('show');
+  requestAnimationFrame(() => el.classList.add('on'));
+}
+function stopCtrlHint() {
+  if (!ctrlHint.active && (!ctrlHintEl || !ctrlHintEl.classList.contains('on'))) return;
+  ctrlHint.active = false;
+  if (ctrlHintEl) ctrlHintEl.classList.remove('on');
+}
+function updateCtrlHint(dt) {
+  if (!ctrlHint.active) return;
+  if (phase !== 'lobby' || lobbyStart) { stopCtrlHint(); return; }
+  ctrlHint.t += dt;
+  if (ctrlHint.t >= ctrlHint.hold) stopCtrlHint();
+}
+const lobbyIntro = { active: false, swapped: false, t: 0, ft: 0, fromPhase: null, runRender: null, fz: 0.36, fzZ: 2.6, dur: 1.0, swapT: GEO.swap };
+// ── กลับหน้า home: คลื่นย้อนกลับ (ลงมาจากบน) → swap กลางคลื่น → กล้องบูธถอยสูงแล้วเลื่อนเข้าจุดปกติ + เมนู home slide-in ──
+const homeIntro = { active: false, swapped: false, revealed: false, t: 0, runRender: null, swapT: GEO.swap, revealT: 0.72, endT: GEO.total };
+function beginHomeTransition(runRender) {
+  if (homeIntro.active) return;        // กันซ้ำระหว่าง intro
+  stopCtrlHint();
+  if (REDUCED_MOTION) { runRender(); return; }
+  homeIntro.active = true;
+  homeIntro.swapped = false; homeIntro.revealed = false;
+  homeIntro.t = 0; homeIntro.runRender = runRender;
+  document.body.classList.add('intro-home');
+  ensureGeo();
+  renderGeo(0.001, -1);
+  sfx.leave();
+  window.addEventListener('pointerdown', skipSceneIntro, true);
+  window.addEventListener('keydown', skipSceneIntro, true);
+}
+function finishHomeIntro() {
+  if (!homeIntro.active) return;
+  homeIntro.active = false; homeIntro.runRender = null;
+  hideGeo();
+  if (!homeIntro.revealed) document.body.classList.remove('intro-home');
+  window.removeEventListener('pointerdown', skipSceneIntro, true);
+  window.removeEventListener('keydown', skipSceneIntro, true);
+}
+function swapHomeIntro() {
+  if (homeIntro.swapped) return;
+  homeIntro.swapped = true;
+  const run = homeIntro.runRender; homeIntro.runRender = null;
+  const ok = !!run && phase === 'lobby';
+  if (ok) {
+    run();                            // renderHome กลางคลื่น
+    // กล้องบูธ: เริ่มถอยสูง/กว้าง แล้วค่อยเลื่อนเข้าจุดปกติ (booth tween 0.62 วิ)
+    const to = homeBoothPose();
+    const from = {
+      camPos: to.camPos.clone().add(new THREE.Vector3(0, 1.5, 2.4)),
+      target: to.target.clone(),
+      zoom: to.zoom * 0.7,
+      previewX: to.previewX, rotY: to.rotY,
+    };
+    applyBoothPose(from);
+    startBoothTween(to, 0.62);
+  }
+  if (!ok) finishHomeIntro();
+}
+function skipHomeIntro() {
+  if (!homeIntro.active) return;
+  if (!homeIntro.swapped) swapHomeIntro();
+  homeIntro.t = GEO.total;
+  hideGeo();
+  if (!homeIntro.revealed) { homeIntro.revealed = true; document.body.classList.remove('intro-home'); }
+  boothAnim = null; applyBoothPose(homeBoothPose());   // กระโดดจบ tween
+  finishHomeIntro();
+}
+function skipSceneIntro() {
+  if (lobbyIntro.active) skipLobbyIntro();
+  else if (homeIntro.active) skipHomeIntro();
+}
+function updateHomeIntro(dt) {
+  if (!homeIntro.active) return;
+  homeIntro.t += dt;
+  renderGeo(homeIntro.t, -1);
+  if (!homeIntro.swapped) {
+    if (homeIntro.t >= homeIntro.swapT) swapHomeIntro();   // สลับตอนแท่งปิดเต็มจอ
+    return;
+  }
+  if (!homeIntro.revealed && homeIntro.t >= homeIntro.revealT) {
+    homeIntro.revealed = true;
+    document.body.classList.remove('intro-home');       // เมนู home เลื่อนเข้า (คลื่นกำลังไหลลงพ้นจอ)
+  }
+  if (homeIntro.t >= homeIntro.endT) finishHomeIntro();
+}
+function beginLobbyTransition(runRender) {
+  if (lobbyIntro.active) return;       // กันซ้ำระหว่าง intro
+  if (REDUCED_MOTION) { runRender(); startCtrlHint(); return; }
+  lobbyIntro.active = true;
+  lobbyIntro.swapped = false;
+  lobbyIntro.t = 0; lobbyIntro.ft = 0;
+  lobbyIntro.fromPhase = phase;
+  lobbyIntro.runRender = runRender;
+  document.body.classList.add('intro-lobby');
+  ensureGeo();
+  renderGeo(0.001, 1);
+  sfx.join();
+  window.addEventListener('pointerdown', skipSceneIntro, true);
+  window.addEventListener('keydown', skipSceneIntro, true);
+}
+function finishLobbyIntro() {
+  if (!lobbyIntro.active) return;
+  lobbyIntro.active = false;
+  lobbyIntro.runRender = null;
+  hideGeo();
+  document.body.classList.remove('intro-lobby');
+  window.removeEventListener('pointerdown', skipSceneIntro, true);
+  window.removeEventListener('keydown', skipSceneIntro, true);
+}
+function swapLobbyIntro() {
+  if (lobbyIntro.swapped) return;
+  lobbyIntro.swapped = true;
+  const run = lobbyIntro.runRender; lobbyIntro.runRender = null;
+  const ok = !!run && phase === lobbyIntro.fromPhase;
+  if (ok) run();                      // สลับฉากตอนคลื่นคลุมจอเต็ม
+  if (ok) startCtrlHint();            // เดสก์ท็อป: โชว์ WASD + Spacebar ค้าง 3 วิ ระหว่างฉากเปิด
+  // เมนูเลื่อนเข้ามาทันทีหลังคลื่นเปิด — ไม่ปล่อยแถบขวาโล่งรอตอนกล้องบิน
+  if (ok) setTimeout(() => { if (lobbyIntro.active && lobbyIntro.swapped) document.body.classList.remove('intro-lobby'); }, 60);
+  lobbyIntro.fz = CAM.zoom;           // ค่ากล้องปลายทาง (ก่อน fly เขียนทับ)
+  lobbyIntro.fzZ = CAM.target.z;
+  if (!ok) finishLobbyIntro();        // ผู้ใช้เปลี่ยนหน้าระหว่างทาง → ยกเลิก
+}
+function skipLobbyIntro() {
+  if (!lobbyIntro.active) return;
+  if (!lobbyIntro.swapped) swapLobbyIntro();
+  lobbyIntro.ft = lobbyIntro.dur;     // จบ fly ทันที → ค่ากล้อง/energy ตรงรอบสุดท้าย
+  lobbyIntro.t = GEO.total;
+  finishLobbyIntro();
+}
+function updateLobbyIntro(dt) {
+  if (!lobbyIntro.active) return;
+  lobbyIntro.t += dt;
+  renderGeo(lobbyIntro.t, 1);
+  if (!lobbyIntro.swapped) {
+    if (lobbyIntro.t >= lobbyIntro.swapT) swapLobbyIntro();
+    return;
+  }
+  lobbyIntro.ft += dt;
+  if (lobbyIntro.ft >= lobbyIntro.dur) finishLobbyIntro();
+}
+
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
 
 let lastLobbyMobile = null;
@@ -993,7 +1353,7 @@ function syncLobbyMobileZoom(force = false) {
   if (!force && lastLobbyMobile === mob) return;
   lastLobbyMobile = mob;
   if (phase !== 'lobby') return;
-  CAM.zoom = mob ? 0.86 : 0.37;
+  CAM.zoom = mob ? 0.84 : 0.36;
   CAM.target.set(0, 0, mob ? 2.6 : 2.6);
   resetLobbyView();
 }
@@ -1095,6 +1455,7 @@ function lobbyHudArgs() {
     hostEditing: netHostEditing,
     startPending: st.pending,
     unsupported: st.unsupported,
+    teamInvalid: st.teamInvalid,
   };
 }
 
@@ -1105,11 +1466,13 @@ function drawLobbyHud() {
     ...lobbyHudArgs(),
   }));
   const hud = sm.root.firstChild;
-  if (hud && hud._quit) hud._quit.addEventListener('click', () => renderHome());
+  if (hud && hud._quit) hud._quit.addEventListener('click', () => beginHomeTransition(() => renderHome()));
   if (hud && hud._gear) hud._gear.addEventListener('click', () => { hideModePanel(); showAudioPanel(); });
+  if (hud && hud._help) hud._help.addEventListener('click', () => toggleControlsModal());
   if (hud && hud._customBtn) hud._customBtn.addEventListener('click', toggleModePanel);
   if (hud && hud._startBtn) hud._startBtn.addEventListener('click', () => requestStart());
   rebuildLobbyModePanels(lobbyWorld, modeDef(), settings);
+  refreshAudioIcons();
 }
 
 function meFromProfile() {
@@ -1215,7 +1578,7 @@ function syncSelfHost() {
   if (!!mp.host !== !!me.host) {
     mp.host = !!me.host;
     upsertPlayer(mp, { x: mp.pos.x, y: 0.02, z: mp.pos.z });
-    setReadyBadge(playerObjs.get('you'), inReadyZone(mp.pos));
+    setReadyBadge(playerObjs.get('you'), inReadyZone(mp.pos), readyRingColor(mp.team, mp.pos));
   }
 }
 
@@ -1268,18 +1631,18 @@ function applyNetLobby(m, force = false) {
       p = { id, pid: sp.id, name: sp.name, emoji: sp.emoji, color: sp.color, pattern: sp.pattern, faceTint: sp.faceTint, host: isHost, ready: !!sp.ready, team: sp.team || 'A', isBot: false, wpm: 40, acc: 0.9, pos: { x: sp.x, z: sp.z }, tx: sp.x, tz: sp.z, trot: sp.rot || 0 };
       players.push(p);
       const obj = upsertPlayer(p, { x: sp.x, y: 0.02, z: sp.z });
-      setReadyBadge(obj, !!sp.ready);
+      setReadyBadge(obj, !!sp.ready, readyRingColor(sp.team, { x: sp.x, z: sp.z }));
       if (obj) obj.rotation.y = sp.rot || 0;
       changed = true;
     } else {
       if (!!p.host !== isHost) {
         p.host = isHost;
         const obj = upsertPlayer(p, { x: p.pos.x, y: 0.02, z: p.pos.z });
-        setReadyBadge(obj, !!p.ready);
+        setReadyBadge(obj, !!p.ready, readyRingColor(p.team, p.pos));
         if (obj) obj.rotation.y = p.trot || 0;
         changed = true;
       }
-      if (p.ready !== !!sp.ready) { p.ready = !!sp.ready; const obj = playerObjs.get(id); if (obj) setReadyBadge(obj, p.ready); changed = true; }
+      if (p.ready !== !!sp.ready) { p.ready = !!sp.ready; const obj = playerObjs.get(id); if (obj) setReadyBadge(obj, p.ready, readyRingColor(p.team, p.pos)); changed = true; }
       if (p.team !== sp.team) { p.team = sp.team; changed = true; }
       p.tx = sp.x; p.tz = sp.z; p.trot = sp.rot || 0;
     }
@@ -1421,10 +1784,12 @@ function updateWalk(dt) {
   if (keys.has('s') || keys.has('arrowdown')) { mvZ += 1; }
   if (keys.has('d') || keys.has('arrowright')) { mvX += 1; }
   if (keys.has('a') || keys.has('arrowleft')) { mvX -= 1; }
+  if (joy.active) { mvX += joy.x; mvZ += joy.y; }   // จอยมือถือ (Analog: กดเบาเดินช้า กดสุดเดินเต็ม)
   if (mvX !== 0 || mvZ !== 0) {
-    const len = Math.hypot(mvX, mvZ);
-    const dx2 = (mvX / len) * w;
-    const dz2 = (mvZ / len) * w;
+    let len = Math.hypot(mvX, mvZ);
+    if (len > 1) { mvX /= len; mvZ /= len; len = 1; }
+    const dx2 = mvX * w;
+    const dz2 = mvZ * w;
     mp.pos.x += dx2 * dt;
     mp.pos.z += dz2 * dt;
     const c = clampLobby(mp.pos.x, mp.pos.z);
@@ -1469,7 +1834,9 @@ function updateWalk(dt) {
   if (youObj) {
     const curBadge = youObj.userData.profile ? youObj.userData.profile.ready : false;
     const inZoneNow = inReadyZone(mp.pos);
-    if (curBadge !== inZoneNow) setReadyBadge(youObj, inZoneNow);
+    const ringCol = readyRingColor(mp.team, mp.pos);
+    if (curBadge !== inZoneNow) setReadyBadge(youObj, inZoneNow, ringCol);
+    else if (inZoneNow) setReadyRingColor(youObj, ringCol);
   }
   // ── multiplayer: ส่งตำแหน่ง/ready/team ของเรา + lerp ตัวละครเพื่อนตาม snapshot ──
   if (netOnlineLobby()) {
@@ -1511,6 +1878,15 @@ let lobbyElapsed = 0;
 
 const escHtml = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 function modeDef() { return MODES.find(m => m.id === settings.modeId) || MODES[0]; }
+
+// สีวงแหวน Ready ใต้เท้า: โหมดปกติ เขียวมินต์ / โหมดทีม-บอส สีแดง-น้ำเงินตามฝั่ง (จาก readyZoneLayout)
+function readyRingColor(team, pos) {
+  const lay = readyZoneLayout(modeDef());
+  if (!lay.split) return lay.neon || '#2BFFD0';
+  const lane = (pos && readyLaneOf(pos)) || (team === 'B' ? 'B' : 'A');
+  const h = lay.halves.find((x) => x.team === lane) || lay.halves[0];
+  return h.neon || h.color || '#ffffff';
+}
 
 function autoAssignTeams() {
   players.forEach((p, i) => { p.team = i % 2 === 0 ? 'A' : 'B'; });
@@ -1633,7 +2009,7 @@ function renderModePanel() {
   }
   const noteTxt = md.variant === 'normal' ? '⏱️ ปกติ 1 นาที — ต่างคนต่างพิมพ์'
     : md.variant === 'attack' ? '⚔️ Deadmatch — ทุกคนสู้กันเอง HP = เวลา'
-    : md.variant === 'team' ? '🤝 Team Fight — แดง vs น้ำเงิน (ตั้งทีมด้านบนได้)'
+    : md.variant === 'team' ? '🤝 Team Fight — แดง vs น้ำเงิน (ตั้งทีมด้านบนได้ · ต้องมีผู้เล่นพร้อม ≥ 2 คน ครบทั้ง 2 ทีม)'
     : '👹 Fight Boss — ซ้ายหลบ (คนเยอะ HP กลางเยอะ) • ขวาทำภารกิจลด HP บอส';
   html += '<div class="mp-note">' + escHtml(noteTxt) + '</div>';
   html += '<button type="button" class="mp-close" data-act="close">ปิด</button>';
@@ -1673,6 +2049,73 @@ function setHostEditing(on) {
   if (net && net.live) net.send({ t: 'editing', on: want });
 }
 
+// ── ปุ่ม ? : ป๊อปอัปวิธีบังคับ (เดิน/กระโดด/กล้อง) — ซ่อนไว้ในปุ่มช่วยเหลือ ไม่เปลืองที่แผง ──
+const CTRL_MODAL_GROUPS = [
+  { ico: '💻', name: 'คอมพิวเตอร์', items: [
+    { keys: ['W', 'A', 'S', 'D'], act: 'เดิน' },
+    { keys: ['Space'], act: 'กระโดด' },
+    { keys: ['ลากเมาส์'], act: 'เลื่อนกล้อง' },
+    { keys: ['Q', 'E'], act: 'หมุนตัว' },
+  ] },
+  { ico: '📱', name: 'มือถือ', items: [
+    { keys: ['🕹️ จอยซ้าย'], act: 'เดิน' },
+    { keys: ['⤒'], act: 'กระโดด' },
+    { keys: ['👆 ลากจอ'], act: 'เลื่อนกล้อง' },
+  ] },
+];
+function renderControlsModal() {
+  let div = document.getElementById('controls-modal');
+  if (!div) {
+    div = document.createElement('div');
+    div.id = 'controls-modal';
+    div.className = 'controls-modal';
+    div.innerHTML = '<div class="cm-backdrop"></div><div class="cm-card" role="dialog" aria-label="วิธีบังคับ">'
+      + '<div class="cm-head"><span class="cm-ico">?</span><span class="cm-title">วิธีบังคับ</span><button type="button" class="cm-close" aria-label="ปิด">✕</button></div>'
+      + '<div class="cm-body"></div>'
+      + '<div class="cm-tip">👣 เดินเข้าโซน <b>READY</b> บนลานไม้ = พร้อมเล่น</div>'
+      + '</div>';
+    document.body.appendChild(div);
+    div.addEventListener('click', (e) => { if (e.target === div || e.target.closest('.cm-backdrop') || e.target.closest('.cm-close')) closeControlsModal(); });
+  }
+  const body = div.querySelector('.cm-body');
+  body.replaceChildren();
+  for (const { ico, name, items } of CTRL_MODAL_GROUPS) {
+    const grp = document.createElement('div');
+    grp.className = 'cm-group';
+    const gh = document.createElement('div');
+    gh.className = 'cm-group-head';
+    gh.textContent = ico + ' ' + name;
+    grp.appendChild(gh);
+    const ol = document.createElement('ol');
+    ol.className = 'cm-list';
+    items.forEach(({ keys, act }, i) => {
+      const li = document.createElement('li');
+      const num = document.createElement('span'); num.className = 'cm-num'; num.textContent = String(i + 1); li.appendChild(num);
+      const ks = document.createElement('span'); ks.className = 'cm-keys';
+      for (const k of keys) { const kb = document.createElement('kbd'); kb.className = 'cm-k' + (/^[A-Za-z0-9 ]{1,6}$/.test(k) ? '' : ' cm-txt'); kb.textContent = k; ks.appendChild(kb); }
+      li.appendChild(ks);
+      const ac = document.createElement('span'); ac.className = 'cm-act'; ac.textContent = act; li.appendChild(ac);
+      ol.appendChild(li);
+    });
+    grp.appendChild(ol);
+    body.appendChild(grp);
+  }
+  return div;
+}
+function showControlsModal() {
+  hideModePanel();
+  hideAudioPanel();
+  renderControlsModal().classList.add('on');
+}
+function closeControlsModal() {
+  const div = document.getElementById('controls-modal');
+  if (div) div.remove();
+}
+function toggleControlsModal() {
+  if (document.getElementById('controls-modal')) { closeControlsModal(); return; }
+  showControlsModal();
+}
+
 function toggleModePanel() {
   if (phase !== 'lobby' || !me.host) return;
   if (document.getElementById('mode-panel')) { hideModePanel(); return; }
@@ -1705,61 +2148,98 @@ function showModePanel(show) {
 }
 
 // ── แผงตั้งค่าเสียง ──
+const AP_IC = {
+  vol: '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/></svg>',
+  sfx: '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M4 9v6h4l5 5V4L7 9H4z"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12"/></svg>',
+  music: '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z"/></svg>',
+  info: '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M11 7h2v2h-2V7zm0 4h2v6h-2v-6zm1-9a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 18a8 8 0 1 1 0-16 8 8 0 0 1 0 16z"/></svg>',
+};
+function apRowHtml({ act, ico, name, sub, on, vol }) {
+  const pct = Math.round(vol * 100);
+  return '<div class="ap-sec">'
+    + '<div class="ap-row">'
+    + '<span class="ap-ico ap-ico-' + act + '">' + ico + '</span>'
+    + '<div class="ap-info"><div class="ap-name">' + name + '</div><div class="ap-sub">' + sub + '</div></div>'
+    + '<button type="button" class="ap-switch' + (on ? ' on' : '') + '" data-act="' + act + 'Toggle" role="switch" aria-checked="' + (on ? 'true' : 'false') + '" aria-label="' + name + '"><i></i></button>'
+    + '</div>'
+    + '<div class="ap-slider-row">'
+    + '<input type="range" class="ap-slider" min="0" max="100" step="1" value="' + pct + '" data-act="' + act + 'Vol" style="--p:' + pct + '">'
+    + '<span class="ap-val" data-val="' + act + '">' + pct + '%</span>'
+    + '</div>'
+    + '</div>';
+}
 function renderAudioPanel() {
   const div = document.getElementById('audio-panel');
   if (!div) return;
-  let html = '<div class="ap-head">🔊 ตั้งค่าเสียง</div>';
-
-  // SFX toggle
-  html += '<div class="ap-row"><span class="ap-label">🎵 เสียงเอฟเฟกต์</span>';
-  html += '<button type="button" class="ap-toggle' + (audio.sfxOn ? ' on' : '') + '" data-act="sfxToggle">' + (audio.sfxOn ? 'เปิด' : 'ปิด') + '</button></div>';
-
-  // SFX volume slider
-  html += '<div class="ap-row"><span class="ap-label">🔈 ระดับ SFX</span>';
-  html += '<input type="range" class="ap-slider" min="0" max="100" value="' + Math.round(audio.sfxVol * 100) + '" data-act="sfxVol"></div>';
-
-  // Music toggle
-  html += '<div class="ap-row"><span class="ap-label">🎼 เพลงพื้นหลัง</span>';
-  html += '<button type="button" class="ap-toggle' + (audio.musicOn ? ' on' : '') + '" data-act="musicToggle">' + (audio.musicOn ? 'เปิด' : 'ปิด') + '</button></div>';
-
-  // Music volume slider
-  html += '<div class="ap-row"><span class="ap-label">🔉 ระดับเพลง</span>';
-  html += '<input type="range" class="ap-slider" min="0" max="100" value="' + Math.round(audio.musicVol * 100) + '" data-act="musicVol"></div>';
-
-  html += '<div class="ap-note">🔇 ปิดเสียงทั้งหมด = ปิดทั้ง SFX และเพลง (หรือกด \`M\` ในล็อบบี้)</div>';
-  html += '<button type="button" class="mp-close" data-act="close">ปิด</button>';
-  div.innerHTML = html;
-
-  // live update slider labels
+  div.innerHTML = '<div class="ap-backdrop" data-act="close"></div>'
+    + '<div class="ap-card" role="dialog" aria-label="ตั้งค่าเสียง">'
+    + '<div class="ap-head">'
+    + '<span class="ap-head-ico">' + AP_IC.vol + '</span>'
+    + '<div class="ap-head-txt"><b>ตั้งค่าเสียง</b><span>เสียงประกอบเกม</span></div>'
+    + '<button type="button" class="ap-close" data-act="close" aria-label="ปิด">✕</button>'
+    + '</div>'
+    + apRowHtml({ act: 'sfx', ico: AP_IC.sfx, name: 'เสียงเอฟเฟกต์', sub: 'คลิก · ถูก/ผิด · นับถอยหลัง · ชนะ', on: audio.sfxOn, vol: audio.sfxVol })
+    + apRowHtml({ act: 'music', ico: AP_IC.music, name: 'เพลงพื้นหลัง', sub: 'หน้าแรก · ล็อบบี้ · ระหว่างเล่น', on: audio.musicOn, vol: audio.musicVol })
+    + '<div class="ap-note"><span class="ap-note-ico">' + AP_IC.info + '</span><span>ปิดทั้งสองสวิตช์ = งดเสียงทั้งหมด</span></div>'
+    + '</div>';
   const sliders = div.querySelectorAll('.ap-slider');
-  sliders.forEach(s => {
-    const update = () => {
+  sliders.forEach((s) => {
+    const which = s.dataset.act;   // sfxVol | musicVol
+    s.addEventListener('input', () => {
       const val = Number(s.value);
-      if (s.dataset.act === 'sfxVol') audio.sfxVol = val / 100;
-      else audio.musicVol = val / 100;
-      // Auto-toggle: on when vol > 0, off at 0
-      if (val === 0) {
-        if (s.dataset.act === 'sfxVol') audio.sfxOn = false;
-        else audio.musicOn = false;
-        renderAudioPanel();
-      }
-    };
-    s.addEventListener('input', update);
+      if (which === 'sfxVol') audio.sfxVol = val / 100; else audio.musicVol = val / 100;
+      s.style.setProperty('--p', val);
+      const lab = div.querySelector('.ap-val[data-val="' + which.slice(0, -3) + '"]');
+      if (lab) lab.textContent = val + '%';
+      syncAudioPanelUI();
+    });
   });
+  syncAudioPanelUI();
 }
-
+// อัปเดตสวิตช์/เปอร์เซ็นต์ในแผงโดยไม่สร้างใหม่ (คงการลากสไลเดอร์ลื่น)
+function syncAudioPanelUI() {
+  const div = document.getElementById('audio-panel');
+  if (!div) return;
+  const setSw = (act, on) => {
+    const sw = div.querySelector('.ap-switch[data-act="' + act + '"]');
+    if (!sw) return;
+    sw.classList.toggle('on', !!on);
+    sw.setAttribute('aria-checked', on ? 'true' : 'false');
+  };
+  setSw('sfxToggle', audio.sfxOn);
+  setSw('musicToggle', audio.musicOn);
+  const vSfx = Math.round(audio.sfxVol * 100), vMus = Math.round(audio.musicVol * 100);
+  const labS = div.querySelector('.ap-val[data-val="sfx"]'); if (labS) labS.textContent = vSfx + '%';
+  const labM = div.querySelector('.ap-val[data-val="music"]'); if (labM) labM.textContent = vMus + '%';
+  const slS = div.querySelector('.ap-slider[data-act="sfxVol"]'); if (slS) { slS.value = vSfx; slS.style.setProperty('--p', vSfx); }
+  const slM = div.querySelector('.ap-slider[data-act="musicVol"]'); if (slM) { slM.value = vMus; slM.style.setProperty('--p', vMus); }
+  refreshAudioIcons();
+}
 function onAudioPanelClick(e) {
   const b = e.target.closest('[data-act]');
-  if (!b || b.disabled) return;
+  if (!b) return;
   const act = b.dataset.act;
   if (act === 'close') { hideAudioPanel(); return; }
-  if (act === 'sfxToggle') { audio.sfxOn = !audio.sfxOn; renderAudioPanel(); return; }
-  if (act === 'musicToggle') { audio.musicOn = !audio.musicOn; renderAudioPanel(); return; }
+  if (act === 'sfxToggle') {
+    const next = !audio.sfxOn;
+    if (next && audio.sfxVol <= 0) audio.sfxVol = 0.48;   // เปิดกลับมาแล้วเมื่อปิดเพราะลาก 0 → คืนระดับเริ่มต้น
+    audio.sfxOn = next;
+    syncAudioPanelUI();
+    return;
+  }
+  if (act === 'musicToggle') {
+    const next = !audio.musicOn;
+    if (next && audio.musicVol <= 0) audio.musicVol = 0.22;
+    audio.musicOn = next;
+    syncAudioPanelUI();
+    return;
+  }
 }
 
 function hideAudioPanel() {
   const div = document.getElementById('audio-panel');
   if (div) div.remove();
+  refreshAudioIcons();
 }
 
 function showAudioPanel() {
@@ -1767,7 +2247,7 @@ function showAudioPanel() {
   if (!div) {
     div = document.createElement('div');
     div.id = 'audio-panel';
-    div.className = 'mode-panel';   // reuse same base style
+    div.className = 'audio-panel';
     div.addEventListener('click', onAudioPanelClick);
     document.body.appendChild(div);
   }
@@ -1784,11 +2264,20 @@ function lobbyStartState() {
   const others = players.filter((p) => p.id !== 'you').length;
   const variant = modeDef().variant;
   const unsupported = online && others > 0 && variant !== 'normal';
+  // โหมด Team Fight: ต้องมีผู้เล่นพร้อม ≥ 2 คน และต้องมีครบทั้ง 2 ทีม (แดง/น้ำเงิน) — คนเดียวหรือทีมเดียวเริ่มไม่ได้
+  let teamInvalid = false;
+  if (variant === 'team') {
+    const rp = players.filter((p) => p.ready);
+    const hasA = rp.some((p) => p.team !== 'B');
+    const hasB = rp.some((p) => p.team === 'B');
+    teamInvalid = rp.length < 2 || !hasA || !hasB;
+  }
   return {
     myReady,
     unsupported,
+    teamInvalid,
     pending: !!(netStartPending || lobbyStart),
-    canStart: !!(me.host && myReady && !netStartPending && !lobbyStart && !unsupported),
+    canStart: !!(me.host && myReady && !netStartPending && !lobbyStart && !unsupported && !teamInvalid),
   };
 }
 
@@ -1895,6 +2384,11 @@ function requestStart() {
   const st = lobbyStartState();
   if (st.unsupported) {
     toast('⚠️ ห้องออนไลน์หลายคน: ตอนนี้รองรับเฉพาะโหมด "พิมพ์เร็ว · ปกติ" (โหมดอื่นกำลังทำ)', 2400);
+    return;
+  }
+  if (st.teamInvalid) {
+    const rp = players.filter((p) => p.ready);
+    toast('🤝 โหมด Team Fight: ต้องมีผู้เล่นพร้อมอย่างน้อย 2 คน และอยู่ครบทั้ง 2 ทีม (' + (rp.some((p) => p.team !== 'B') ? '' : 'ขาดทีมแดง ') + (rp.some((p) => p.team === 'B') ? '' : 'ขาดทีมน้ำเงิน') + ')', 2600);
     return;
   }
   if (!st.myReady) {
@@ -2712,7 +3206,7 @@ function drawGame() {
   if (gameState === 'done') {
     const again = sm.root.firstChild?.querySelector('[data-again]');
     if (again) again.addEventListener('click', () => {
-      renderLobby(me.host, true);   // กลับ lobby ห้องเดิม (คงรหัสห้อง) + reset state
+      beginLobbyTransition(() => renderLobby(me.host, true));   // กลับ lobby ห้องเดิม (คงรหัสห้อง) + reset state
     });
   }
 }
@@ -2733,6 +3227,7 @@ function scoreCards() {
 function quietToHome() {
   hideAudioPanel();
   hideModePanel();
+  closeControlsModal();
   cancelLobbyStart();
 }
 
@@ -2757,6 +3252,11 @@ function animate() {
   const t = clock.elapsedTime;
 
   if (boothAnim) updateBoothTween(dt);
+  if (lobbyIntro.active) updateLobbyIntro(dt);
+  if (homeIntro.active) updateHomeIntro(dt);
+  updateLobbyPad();
+  updateCtrlHint(dt);
+  updateHomeAudioTools();
   if (!boothAnim && (phase === 'home' || phase === 'join' || phase === 'customize')) {
     const kb = Math.min(1, dt * 12);
     boothView.pan += (boothView.panT - boothView.pan) * kb;
@@ -2766,7 +3266,17 @@ function animate() {
   if (booth.visible) animateLobbyLife(booth, t, dt);
 
   if (phase === 'lobby') {
-    followPlayer(dt);
+    // fly-in: กล้องเริ่มสูง/ไกล/กว้าง แล้วบินลงหาดเข้าสู่มุมไอโซเมตริก (ค้างไว้จนจบ intro)
+    const flying = lobbyIntro.active && lobbyIntro.swapped;
+    let ix = 0, iy = 0, iz = 0;
+    if (flying) {
+      const kf = easeInOutCubic(Math.min(1, lobbyIntro.ft / lobbyIntro.dur));
+      const inv = 1 - kf;
+      CAM.zoom = lobbyIntro.fz * (0.42 + 0.58 * kf);
+      CAM.target.z = lobbyIntro.fzZ - 4.5 * inv;
+      ix = -4 * inv; iy = 10 * inv; iz = 3 * inv;
+    }
+    if (!flying) followPlayer(dt);
     // กล้องเลื่อนซ้าย-ขวา (pan) + ก้มเงยเล็กน้อย (tilt รอบแกนนอน) — ไม่หัน/หมุนมุมกล้อง
     const kv = Math.min(1, dt * 10);
     lobbyView.pan += (lobbyView.panT - lobbyView.pan) * kv;
@@ -2775,16 +3285,22 @@ function animate() {
     const loy = LOBBY_OY * lct - LOBBY_OZ * lst;
     const loz = LOBBY_OY * lst + LOBBY_OZ * lct;
     const lcamX = CAM.target.x + lobbyView.pan;
-    perspCam.position.set(lcamX, LOBBY_PIVOT_Y + loy, CAM.target.z + loz);
+    perspCam.position.set(lcamX + ix, LOBBY_PIVOT_Y + loy + iy, CAM.target.z + loz + iz);
     perspCam.zoom = CAM.zoom;
     perspCam.fov = 38;
     perspCam.updateProjectionMatrix();
-    perspCam.lookAt(lcamX, LOBBY_PIVOT_Y, CAM.target.z);
+    perspCam.lookAt(lcamX + ix * 0.4, LOBBY_PIVOT_Y + iy * 0.18, CAM.target.z);
     // สิ่งมีชีวิตในฉาก: นกนางนวล ปลากระโดด ว่าว ต้นปาล์มไหว เรือโคลง
     if (lobbyWorld) {
-      let rc = 0;
-      for (const p of players) if (p.ready) rc++;
-      setReadyZoneEnergy(lobbyWorld, rc);
+      if (flying) {
+        // neon power-up: แสงลาน READY วูบขึ้นแรงตอนกล้องบินลง แล้วค่อยจางกลับค่าปกติ
+        const ke = Math.min(1, lobbyIntro.ft / lobbyIntro.dur);
+        lobbyWorld.userData.readyEnergy = Math.sin(Math.PI * Math.min(1, ke * 1.06)) * 1.7;
+      } else {
+        let rc = 0;
+        for (const p of players) if (p.ready) rc++;
+        setReadyZoneEnergy(lobbyWorld, rc);
+      }
       animateLobbyLife(lobbyWorld, t, dt);
     }
     // คลื่นทะเล + เมฆลอย + ใบไม้ไหว (มีมิติ)
@@ -2968,6 +3484,10 @@ window.__gameDebug = {
   },
   get previewX() { return previewChar ? previewChar.position.x : null; },
   get boothAnim() { return !!boothAnim; },
+  seekGeo: (t, dir) => { ensureGeo(); renderGeo(t, dir); return GEO.total; },
+  get ctrlHint() { return { active: ctrlHint.active, t: +ctrlHint.t.toFixed(2), on: !!(ctrlHintEl && ctrlHintEl.classList.contains('on')), show: !!(ctrlHintEl && ctrlHintEl.classList.contains('show')) }; },
+  introState: () => ({ active: lobbyIntro.active, swapped: lobbyIntro.swapped, t: +lobbyIntro.t.toFixed(2), ft: +lobbyIntro.ft.toFixed(2), zoom: +CAM.zoom.toFixed(3), camY: +perspCam.position.y.toFixed(2), geo: geoEl ? geoEl.className : '', bodyCls: document.body.className }),
+  homeState: () => ({ active: homeIntro.active, swapped: homeIntro.swapped, revealed: homeIntro.revealed, t: +homeIntro.t.toFixed(2), phase, geo: geoEl ? geoEl.className : 'none', home: !!document.querySelector('.home-panel') }),
   get lobbyView() { return { pan: +lobbyView.pan.toFixed(3), panT: +lobbyView.panT.toFixed(3), tilt: +lobbyView.tilt.toFixed(3), tiltT: +lobbyView.tiltT.toFixed(3), cam: perspCam.position.toArray().map(n => +n.toFixed(2)) }; },
   get boothView() { return { pan: +boothView.pan.toFixed(3), panT: +boothView.panT.toFixed(3), tilt: +boothView.tilt.toFixed(3), tiltT: +boothView.tiltT.toFixed(3), zoomMul: +boothView.zoomMul.toFixed(3) }; },
   get previewTransform() { return previewChar ? { x: +previewChar.position.x.toFixed(3), ry: +previewChar.rotation.y.toFixed(3), celebrate: !!previewChar.userData.celebrate } : null; },
@@ -2985,8 +3505,11 @@ window.__gameDebug = {
   forceStart: () => beginGame({ instant: true }),
   start: () => requestStart(),
   get lobbyStart() { return lobbyStart ? { remain: Math.round(lobbyStart.startAt - Date.now()) } : null; },
+  get startState() { return lobbyStartState(); },
   setReady: (v) => { const mp = players[0]; if (!mp) return; mp.ready = !!v; me.ready = !!v; drawLobbyHud(); },
   toggleModePanel: () => toggleModePanel(),
+  redrawLobby: () => { drawLobbyHud(); return true; },
+  setInfoTab: (t) => { const h = sm.root.firstChild; if (h && h._setInfoTab) h._setInfoTab(t); },
   finish: () => {
     if (!round) return;
     if (round.kind === 'boss') { if (round.state === 'playing') round.finish('win'); return; }

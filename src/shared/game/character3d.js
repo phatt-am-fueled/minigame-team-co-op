@@ -232,6 +232,35 @@ function applyPatternTexture(bodyMat, legMat, pattern, baseColor) {
   legMat.needsUpdate = true;
 }
 
+// ── วงแหวนแสงใต้เท้าตอนยืนพร้อมบนลาน READY (สีตามทีม/โหมด) ──
+let _readyRingTex = null;
+function readyRingTexture() {
+  if (_readyRingTex) return _readyRingTex;
+  const S = 256;
+  const c = document.createElement('canvas'); c.width = c.height = S;
+  const x = c.getContext('2d');
+  const cx = S / 2, cy = S / 2;
+  x.clearRect(0, 0, S, S);
+  x.lineCap = 'round';
+  x.shadowColor = '#ffffff'; x.shadowBlur = 16;
+  x.strokeStyle = 'rgba(255,255,255,0.95)';
+  x.lineWidth = 13;
+  for (let k = 0; k < 4; k++) {
+    const a0 = k * Math.PI / 2 + 0.16;
+    x.beginPath(); x.arc(cx, cy, 96, a0, a0 + Math.PI / 2 - 0.32); x.stroke();
+  }
+  x.shadowBlur = 8; x.lineWidth = 5; x.globalAlpha = 0.55;
+  x.beginPath(); x.arc(cx, cy, 70, 0, Math.PI * 2); x.stroke();
+  x.globalAlpha = 1;
+  x.shadowBlur = 12; x.fillStyle = '#ffffff';
+  for (let k = 0; k < 4; k++) {
+    const a = k * Math.PI / 2 + Math.PI / 4;
+    x.beginPath(); x.arc(cx + Math.cos(a) * 96, cy + Math.sin(a) * 96, 5.5, 0, Math.PI * 2); x.fill();
+  }
+  _readyRingTex = new THREE.CanvasTexture(c);
+  return _readyRingTex;
+}
+
 export function createCharacter({ color: bodyColor, emoji, name, pattern = 'solid', host = false, faceTint = '#ffffff' }) {
   const group = new THREE.Group();
   const u = group.userData = {
@@ -370,6 +399,18 @@ export function createCharacter({ color: bodyColor, emoji, name, pattern = 'soli
   u.armRBaseZ = armR.rotation.z;
 
   stampMaterialBases(group);
+
+  // วงแหวนแสง Ready ใต้เท้า (เพิ่มหลัง stampMaterialBases → ไม่โดน tint ตอนเป็นวิญญาณ)
+  const readyRing = new THREE.Mesh(
+    new THREE.PlaneGeometry(2.2, 2.2),
+    new THREE.MeshBasicMaterial({ map: readyRingTexture(), color: '#2BFFD0', transparent: true, opacity: 0.95, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, toneMapped: false })
+  );
+  readyRing.rotation.x = -Math.PI / 2;
+  readyRing.position.y = 0.05;
+  readyRing.renderOrder = 2;
+  readyRing.visible = false;
+  group.add(readyRing);
+  u.readyRing = readyRing;
   return group;
 }
 
@@ -456,6 +497,7 @@ export function setGhost(group, on) {
   const ghost = !!on;
   if (u.ghost === ghost && u.ghostVisual === ghost) return;
   u.ghost = ghost;
+  if (u.readyRing) u.readyRing.visible = !ghost && !!u.profile.ready;
   if (ghost) {
     u.celebrate = false;
     u.ko = false;
@@ -498,11 +540,22 @@ export function setCharacterName(group, name) {
 }
 
 // ติ๊กถูกเขียวในกรอบชื่อ (พร้อม/ไม่พร้อม) — user: ออกจากโซนแล้วติ๊กหาย
-export function setReadyBadge(group, ready) {
+export function setReadyBadge(group, ready, ringColor = null) {
   const u = group.userData;
+  if (!u) return;
   if (u.ghost) ready = false;
   u.profile.ready = !!ready;
+  if (u.readyRing) {
+    u.readyRing.visible = !!ready && !u.ghost;
+    if (ringColor && u.readyRing.material && u.readyRing.material.color) u.readyRing.material.color.set(ringColor);
+  }
   if (u.nametag) rebuildNametag(group, { ready: !!ready, hostCount: u.hostCount || null });
+}
+
+// เปลี่ยนสีวงแหวน Ready ใต้เท้า (เช่น เดินข้ามฝั่งทีม)
+export function setReadyRingColor(group, color) {
+  const ring = group && group.userData && group.userData.readyRing;
+  if (ring && color && ring.material && ring.material.color) ring.material.color.set(color);
 }
 
 // ตัวเลขนับถอยหลังในกรอบชื่อโฮสต์ (3→2→1, null = ซ่อน)
@@ -618,6 +671,15 @@ export function tickCharacter(group, t, dt) {
   const stepBob = w.moving ? Math.abs(Math.sin(w.sinT * 2)) * 0.125 : 0;
   const cheer = (u.celebrate && hop.y === 0) ? Math.abs(Math.sin(t * 3.4 + u.phase)) * 0.22 : 0;
   group.position.y = u.baseY + hop.y + breathe + stepBob + cheer;
+
+  // วงแหวน Ready: อยู่บนพื้น (ไม่ลอยตามตัวเวลากระโดด/bob) + หมุนช้า ๆ + เรืองจางสลับ
+  if (u.readyRing && u.readyRing.visible) {
+    u.readyRing.position.y = 0.05 - (group.position.y - u.baseY);
+    u.readyRing.rotation.z += dt * 1.15;
+    const rk = 0.95 + Math.sin(t * 3.2 + u.phase) * 0.05;
+    u.readyRing.scale.set(rk, rk, 1);
+    u.readyRing.material.opacity = 0.86 + Math.sin(t * 3.2 + u.phase) * 0.12;
+  }
 
   // nametag ขยาย/หดตาม ntBoost (กล้องลอบบี้ห่าง = อ่านชื่อชัด)
   if (u.nametag) {
