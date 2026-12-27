@@ -1002,6 +1002,7 @@ function ensureWipe() {
   document.body.appendChild(wipeEl);
   railEl = document.createElement('div');
   railEl.className = 'intro-rail';
+  railEl.innerHTML = '<div class="rw"><div class="rwb"></div></div>';
   document.body.appendChild(railEl);
   return wipeEl;
 }
