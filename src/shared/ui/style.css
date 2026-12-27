@@ -1455,3 +1455,14 @@ body.boss-mode #app { background: linear-gradient(160deg, #4c1d95 0%, #3b0764 55
   .start-capture .sc-photo { left: 4vw; width: 46vw; }
   .start-capture .sc-center { right: 4vw; width: 42vw; }
 }
+
+/* ลากฉาก 3D ได้ทั้งเมาส์และนิ้ว (ไม่ให้เบราว์เซอร์เลื่อนหน้าจอแทน) */
+#canvas, canvas { touch-action: none; -webkit-user-select: none; user-select: none; }
+
+/* ให้ฉาก 3D ด้านหลังรับการลาก/ซูมได้ (root screen โปร่งใส — เฉพาะแผง/ปุ่มรับ pointer) */
+#ui > .lobby-hud,
+#ui > .screen.home,
+#ui > .screen.join,
+#ui > .screen.custom { pointer-events: none; }
+#ui > .screen.home .home-panel,
+#ui > .screen.join > * { pointer-events: auto; }
