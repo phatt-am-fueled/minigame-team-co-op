@@ -923,40 +923,42 @@ function renderHome() {
   mountHomeAudioTools();
 }
 
-// ── ปุ่มเสียงหน้า home: 🔊 ปิด/เปิดเสียงด่วน + ⚙ ตั้งค่าเสียง ──
-function mountHomeAudioTools() {
-  const scr = sm.root && sm.root.firstChild;
-  if (!scr || phase !== 'home') return;
-  if (scr.querySelector('.home-audio-tools')) { refreshHomeAudioTools(); return; }
+// ── ปุ่มเสียงหน้า home: ลำโพงเปิด/ปิดเสียงด่วน + ⚙ ตั้งค่าเสียง (วางบน body z-index สูง ไม่โดนแผงทับ) ──
+const VOL_ICONS = '<svg class="ic-vol" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/></svg><svg class="ic-vol-off" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51C20.63 14.91 21 13.5 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06c1.38-.31 2.63-.95 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4L9.91 6.09 12 8.18V4z"/></svg>';
+let homeToolsEl = null;
+function ensureHomeAudioTools() {
+  if (homeToolsEl) return homeToolsEl;
   const box = document.createElement('div');
   box.className = 'home-audio-tools';
-  box.innerHTML = '<button type="button" class="hat-btn hat-mute" aria-label="เปิด/ปิดเสียง" title="ปิดเสียง">'
-    + '<svg viewBox="0 0 24 24" width="23" height="23" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path class="wave" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path class="slash" d="M4 4l16 16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg></button>'
+  box.innerHTML = '<button type="button" class="hat-btn hat-mute" aria-label="เปิด/ปิดเสียง" title="ปิดเสียง">' + VOL_ICONS + '</button>'
     + '<button type="button" class="hat-btn hat-set" aria-label="ตั้งค่าเสียง" title="ตั้งค่าเสียง">⚙</button>';
-  scr.appendChild(box);
-  box.querySelector('.hat-mute').addEventListener('click', () => {
-    audio.toggle();
-    refreshHomeAudioTools();
-    if (document.getElementById('audio-panel')) renderAudioPanel();
-    toast(audio.sfxOn || audio.musicOn ? '🔊 เปิดเสียง' : '🔇 ปิดเสียง', 800);
-  });
-  box.querySelector('.hat-set').addEventListener('click', () => {
-    if (document.getElementById('audio-panel')) { hideAudioPanel(); return; }
-    showAudioPanel();
-  });
-  refreshHomeAudioTools();
+  document.body.appendChild(box);
+  box.querySelector('.hat-mute').addEventListener('click', () => { audio.toggle(); refreshAudioIcons(); if (document.getElementById('audio-panel')) renderAudioPanel(); toast(audio.sfxOn || audio.musicOn ? 'เปิดเสียง' : 'ปิดเสียง', 800); });
+  box.querySelector('.hat-set').addEventListener('click', () => { if (document.getElementById('audio-panel')) { hideAudioPanel(); return; } showAudioPanel(); refreshAudioIcons(); });
+  homeToolsEl = box;
+  return box;
 }
-function refreshHomeAudioTools() {
-  const scr = sm.root && sm.root.firstChild;
-  if (!scr) return;
-  const mute = scr.querySelector('.home-audio-tools .hat-mute');
-  if (!mute) return;
+function updateHomeAudioTools() {
+  const show = phase === 'home';
+  if (!show && !homeToolsEl) return;
+  const el = ensureHomeAudioTools();
+  const cur = el.classList.contains('on');
+  if (show !== cur) el.classList.toggle('on', show);
+}
+function refreshAudioIcons() {
   const on = audio.sfxOn || audio.musicOn;
-  mute.title = on ? 'ปิดเสียง' : 'เปิดเสียง';
-  mute.classList.toggle('muted', !on);
-  const setBtn = scr.querySelector('.home-audio-tools .hat-set');
-  if (setBtn) setBtn.classList.toggle('open', !!document.getElementById('audio-panel'));
+  if (homeToolsEl) {
+    const m = homeToolsEl.querySelector('.hat-mute');
+    if (m) { m.title = on ? 'ปิดเสียง' : 'เปิดเสียง'; m.classList.toggle('muted', !on); }
+    const setBtn = homeToolsEl.querySelector('.hat-set');
+    if (setBtn) setBtn.classList.toggle('open', !!document.getElementById('audio-panel'));
+  }
+  document.querySelectorAll('.gear-btn').forEach((g) => {
+    g.classList.toggle('muted', !on);
+    g.title = on ? 'ตั้งค่าเสียง (เปิดอยู่)' : 'ตั้งค่าเสียง (ปิดเสียง)';
+  });
 }
+function mountHomeAudioTools() { ensureHomeAudioTools(); refreshAudioIcons(); }
 
 function renderJoin() {
   lastScreenBefore = 'home';
@@ -1471,6 +1473,7 @@ function drawLobbyHud() {
   if (hud && hud._customBtn) hud._customBtn.addEventListener('click', toggleModePanel);
   if (hud && hud._startBtn) hud._startBtn.addEventListener('click', () => requestStart());
   rebuildLobbyModePanels(lobbyWorld, modeDef(), settings);
+  refreshAudioIcons();
 }
 
 function meFromProfile() {
@@ -2185,11 +2188,11 @@ function renderAudioPanel() {
         else audio.musicOn = false;
         renderAudioPanel();
       }
-      refreshHomeAudioTools();
+      refreshAudioIcons();
     };
     s.addEventListener('input', update);
   });
-  refreshHomeAudioTools();
+  refreshAudioIcons();
 }
 
 function onAudioPanelClick(e) {
@@ -2197,14 +2200,14 @@ function onAudioPanelClick(e) {
   if (!b || b.disabled) return;
   const act = b.dataset.act;
   if (act === 'close') { hideAudioPanel(); return; }
-  if (act === 'sfxToggle') { audio.sfxOn = !audio.sfxOn; renderAudioPanel(); refreshHomeAudioTools(); return; }
-  if (act === 'musicToggle') { audio.musicOn = !audio.musicOn; renderAudioPanel(); refreshHomeAudioTools(); return; }
+  if (act === 'sfxToggle') { audio.sfxOn = !audio.sfxOn; renderAudioPanel(); refreshAudioIcons(); return; }
+  if (act === 'musicToggle') { audio.musicOn = !audio.musicOn; renderAudioPanel(); refreshAudioIcons(); return; }
 }
 
 function hideAudioPanel() {
   const div = document.getElementById('audio-panel');
   if (div) div.remove();
-  refreshHomeAudioTools();
+  refreshAudioIcons();
 }
 
 function showAudioPanel() {
@@ -3221,6 +3224,7 @@ function animate() {
   if (homeIntro.active) updateHomeIntro(dt);
   updateLobbyPad();
   updateCtrlHint(dt);
+  updateHomeAudioTools();
   if (!boothAnim && (phase === 'home' || phase === 'join' || phase === 'customize')) {
     const kb = Math.min(1, dt * 12);
     boothView.pan += (boothView.panT - boothView.pan) * kb;

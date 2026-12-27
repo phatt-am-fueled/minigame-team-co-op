@@ -1963,3 +1963,24 @@ body.intro-home .lobby-hud * { pointer-events: none; }   /* กด START ไม�
   .home-audio-tools { top: 10px; right: 10px; gap: 7px; }
   .hat-btn { width: 40px; height: 40px; font-size: 17px; border-width: 2.5px; border-radius: 11px; box-shadow: 2.5px 2.5px 0 #0B0B12; }
 }
+
+
+/* ── Home audio tools v2: วางบน body z-index สูง คลิกได้ชัวร์ + ไอคอนลำโพงมาตรฐาน ── */
+.home-audio-tools {
+  position: fixed; top: 18px; right: 20px; z-index: 400;
+  display: none; gap: 9px; pointer-events: none;
+}
+.home-audio-tools.on { display: flex; }
+.home-audio-tools .hat-btn { pointer-events: auto; }
+.hat-btn .ic-vol-off, .gear-btn .ic-vol-off { display: none; }
+.hat-btn.muted .ic-vol, .gear-btn.muted .ic-vol { display: none; }
+.hat-btn.muted .ic-vol-off, .gear-btn.muted .ic-vol-off { display: block; }
+.hat-btn svg, .gear-btn svg { display: block; pointer-events: none; }
+.gear-btn { padding: 0; }
+
+/* หน้า home: แผงขวาโปร่งให้ลากกล้องได้ ยกเว้นตัวฟอร์ม/ปุ่ม */
+#ui > .screen.home .home-panel { pointer-events: none; }
+#ui > .screen.home .home-panel .home-form { pointer-events: auto; }
+@media (max-width: 820px) {
+  .home-audio-tools { top: 10px; right: 10px; gap: 7px; }
+}
