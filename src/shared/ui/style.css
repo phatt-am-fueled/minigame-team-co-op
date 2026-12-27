@@ -1685,3 +1685,49 @@ body.boss-mode #app { background: linear-gradient(160deg, #4c1d95 0%, #3b0764 55
   .lp-meta-row { gap: 4px; margin-bottom: 6px; }
   .lp-meta-row .lp-chip { font-size: 10px; padding: 2px 7px; box-shadow: 2px 2px 0 var(--ink); }
 }
+
+
+/* ═══ SCENE TRANSITION เข้าลอบบี้ — คลื่นซัดกวาดจอ (wave wipe) + panel slide-in ═══ */
+.scene-wipe {
+  position: fixed; inset: 0; z-index: 500; overflow: hidden;
+  pointer-events: none; display: none;
+}
+.scene-wipe.run { display: block; }
+.scene-wipe .sw {
+  position: absolute; left: -6%; top: 0; width: 112%; height: 260%;
+  transform: translateY(112%);
+  background: linear-gradient(180deg, #17a8d8 0%, #0f8bd6 20%, #0a57a6 66%, #083f7d 100%);
+  box-shadow: 0 -16px 44px rgba(8, 63, 125, 0.5);
+}
+.scene-wipe .sw::before,
+.scene-wipe .sw::after {
+  content: ''; position: absolute; left: 0; width: 100%;
+  background-repeat: repeat-x; pointer-events: none;
+}
+/* ฟองขาวริมคลื่น */
+.scene-wipe .sw::before {
+  top: -13px; height: 18px;
+  background-image: radial-gradient(circle at 11px 18px, #f2fffc 0 9px, rgba(242, 255, 252, 0) 10px);
+  background-size: 22px 18px;
+}
+/* ขอบคลื่นสีฟ้ามรกต */
+.scene-wipe .sw::after {
+  top: -29px; height: 20px; opacity: 0.92;
+  background-image: radial-gradient(circle at 15px 20px, #8ff5e0 0 11px, rgba(143, 245, 224, 0) 12px);
+  background-size: 30px 20px;
+}
+.scene-wipe.run .sw { animation: swSweep 0.85s cubic-bezier(0.62, 0.02, 0.32, 1) forwards; }
+@keyframes swSweep {
+  0%   { transform: translateY(112%); }
+  32%  { transform: translateY(0%); }
+  55%  { transform: translateY(-42%); }
+  100% { transform: translateY(-168%); }
+}
+/* panel ลอบบี้รออยู่นอกจอระหว่าง intro แล้วเลื่อนเข้าตอนกล้องลงจอด */
+.lobby-hud { transition: transform 0.5s cubic-bezier(0.2, 0.85, 0.3, 1), opacity 0.4s ease; }
+body.intro-lobby { background: #0a57a6; }   /* แถบขวา (ใต้แผง) ระหว่าง intro = น้ำทะเล ไม่ใช่พื้นสีม่วง */
+body.intro-lobby .lobby-hud { opacity: 0; transform: translateX(64px); pointer-events: none; }
+body.intro-lobby .lobby-hud * { pointer-events: none; }   /* กันคลิกปุ่มที่ยังมองไม่เห็น */
+@media (max-width: 820px) and (orientation: portrait) {
+  body.intro-lobby .lobby-hud { transform: translateY(64px); }
+}

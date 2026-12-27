@@ -135,7 +135,7 @@ function applyBoothUserView() {
 
 renderer.domElement.style.touchAction = 'none';
 function activeDragView() {
-  if (phase === 'lobby' && !lobbyStart) return lobbyView;
+  if (phase === 'lobby' && !lobbyStart && !lobbyIntro.active) return lobbyView;
   if ((phase === 'home' || phase === 'join' || phase === 'customize') && !boothAnim) return boothView;
   return null;
 }
@@ -152,7 +152,7 @@ renderer.domElement.addEventListener('pointerdown', (e) => {
   }
 });
 renderer.domElement.addEventListener('pointermove', (e) => {
-  const isLobby = phase === 'lobby' && !lobbyStart;
+  const isLobby = phase === 'lobby' && !lobbyStart && !lobbyIntro.active;
   const isBooth = (phase === 'home' || phase === 'join' || phase === 'customize') && !boothAnim;
   const V = isLobby ? lobbyView : isBooth ? boothView : null;
   if (!V) return;
@@ -194,7 +194,7 @@ renderer.domElement.addEventListener('pointerup', dragPointerEnd);
 renderer.domElement.addEventListener('pointercancel', dragPointerEnd);
 renderer.domElement.addEventListener('lostpointercapture', dragPointerEnd);
 renderer.domElement.addEventListener('dblclick', () => {
-  if (phase === 'lobby' && !lobbyStart) resetLobbyView();
+  if (phase === 'lobby' && !lobbyStart && !lobbyIntro.active) resetLobbyView();
   else if ((phase === 'home' || phase === 'join' || phase === 'customize') && !boothAnim) resetBoothView();
 });
 renderer.domElement.addEventListener('wheel', (e) => {
@@ -818,6 +818,7 @@ function renderHome() {
   netClose();
   S.unbindBoss();
   boothAnim = null; leavingCustomize = false; previewSpin = null;
+  finishLobbyIntro();
   resetBoothView();
   phase = 'home';
   syncBoothDecor();
@@ -843,7 +844,7 @@ function renderHome() {
     onEdit: () => renderCustomize('home'),
     onCreate: () => {
       if (!profile.name) { renderCustomize('home'); return; }
-      renderLobby(true);
+      beginLobbyTransition(() => renderLobby(true));
     },
     onJoin: () => {
       if (!profile.name) { renderCustomize('join'); return; }
@@ -857,6 +858,7 @@ function renderJoin() {
   netClose();
   S.unbindBoss();
   boothAnim = null; leavingCustomize = false; previewSpin = null;
+  finishLobbyIntro();
   resetBoothView();
   phase = 'join';
   syncBoothDecor();
@@ -878,7 +880,7 @@ function renderJoin() {
     initial: '',
     onJoin: (code) => {
       roomCode = code;
-      renderLobby(false);
+      beginLobbyTransition(() => renderLobby(false));
     },
     onBack: () => renderHome(),
   }));
@@ -987,6 +989,70 @@ function leaveCustomize() {
 }
 
 // ── lobby ──
+// ── Scene transition เข้าลอบบี้: คลื่นซัดกวาดจอ → swap ฉากกลางคลื่น → กล้องบินลงหาด → neon power-up → panel slide-in ──
+const REDUCED_MOTION = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+const lobbyIntro = { active: false, swapped: false, t: 0, ft: 0, fromPhase: null, runRender: null, fz: 0.36, fzZ: 2.6, dur: 1.0, swapT: 0.30 };
+let wipeEl = null;
+function ensureWipe() {
+  if (wipeEl) return wipeEl;
+  wipeEl = document.createElement('div');
+  wipeEl.className = 'scene-wipe';
+  wipeEl.innerHTML = '<div class="sw"></div>';
+  document.body.appendChild(wipeEl);
+  return wipeEl;
+}
+function beginLobbyTransition(runRender) {
+  if (lobbyIntro.active || REDUCED_MOTION) { runRender(); return; }
+  lobbyIntro.active = true;
+  lobbyIntro.swapped = false;
+  lobbyIntro.t = 0; lobbyIntro.ft = 0;
+  lobbyIntro.fromPhase = phase;
+  lobbyIntro.runRender = runRender;
+  document.body.classList.add('intro-lobby');
+  const w = ensureWipe();
+  w.classList.remove('run');
+  void w.offsetWidth;                 // เริ่ม animation คลื่นใหม่เสมอ
+  w.classList.add('run');
+  sfx.join();
+  window.addEventListener('pointerdown', skipLobbyIntro, true);
+  window.addEventListener('keydown', skipLobbyIntro, true);
+}
+function finishLobbyIntro() {
+  if (!lobbyIntro.active) return;
+  lobbyIntro.active = false;
+  lobbyIntro.runRender = null;
+  if (wipeEl) wipeEl.classList.remove('run');
+  document.body.classList.remove('intro-lobby');
+  window.removeEventListener('pointerdown', skipLobbyIntro, true);
+  window.removeEventListener('keydown', skipLobbyIntro, true);
+}
+function swapLobbyIntro() {
+  if (lobbyIntro.swapped) return;
+  lobbyIntro.swapped = true;
+  const run = lobbyIntro.runRender; lobbyIntro.runRender = null;
+  const ok = !!run && phase === lobbyIntro.fromPhase;
+  if (ok) run();                      // สลับฉากตอนคลื่นคลุมจอเต็ม
+  lobbyIntro.fz = CAM.zoom;           // ค่ากล้องปลายทาง (ก่อน fly เขียนทับ)
+  lobbyIntro.fzZ = CAM.target.z;
+  if (!ok) finishLobbyIntro();        // ผู้ใช้เปลี่ยนหน้าระหว่างทาง → ยกเลิก
+}
+function skipLobbyIntro() {
+  if (!lobbyIntro.active) return;
+  if (!lobbyIntro.swapped) swapLobbyIntro();
+  lobbyIntro.ft = lobbyIntro.dur;     // จบ fly ทันที → ค่ากล้อง/energy ตรงรอบสุดท้าย
+  finishLobbyIntro();
+}
+function updateLobbyIntro(dt) {
+  if (!lobbyIntro.active) return;
+  if (!lobbyIntro.swapped) {
+    lobbyIntro.t += dt;
+    if (lobbyIntro.t >= lobbyIntro.swapT) swapLobbyIntro();
+    return;
+  }
+  lobbyIntro.ft += dt;
+  if (lobbyIntro.ft >= lobbyIntro.dur) finishLobbyIntro();
+}
+
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
 
 let lastLobbyMobile = null;
@@ -2725,7 +2791,7 @@ function drawGame() {
   if (gameState === 'done') {
     const again = sm.root.firstChild?.querySelector('[data-again]');
     if (again) again.addEventListener('click', () => {
-      renderLobby(me.host, true);   // กลับ lobby ห้องเดิม (คงรหัสห้อง) + reset state
+      beginLobbyTransition(() => renderLobby(me.host, true));   // กลับ lobby ห้องเดิม (คงรหัสห้อง) + reset state
     });
   }
 }
@@ -2770,6 +2836,7 @@ function animate() {
   const t = clock.elapsedTime;
 
   if (boothAnim) updateBoothTween(dt);
+  if (lobbyIntro.active) updateLobbyIntro(dt);
   if (!boothAnim && (phase === 'home' || phase === 'join' || phase === 'customize')) {
     const kb = Math.min(1, dt * 12);
     boothView.pan += (boothView.panT - boothView.pan) * kb;
@@ -2779,7 +2846,17 @@ function animate() {
   if (booth.visible) animateLobbyLife(booth, t, dt);
 
   if (phase === 'lobby') {
-    followPlayer(dt);
+    // fly-in: กล้องเริ่มสูง/ไกล/กว้าง แล้วบินลงหาดเข้าสู่มุมไอโซเมตริก (ค้างไว้จนจบ intro)
+    const flying = lobbyIntro.active && lobbyIntro.swapped;
+    let ix = 0, iy = 0, iz = 0;
+    if (flying) {
+      const kf = easeInOutCubic(Math.min(1, lobbyIntro.ft / lobbyIntro.dur));
+      const inv = 1 - kf;
+      CAM.zoom = lobbyIntro.fz * (0.42 + 0.58 * kf);
+      CAM.target.z = lobbyIntro.fzZ - 4.5 * inv;
+      ix = -4 * inv; iy = 10 * inv; iz = 3 * inv;
+    }
+    if (!flying) followPlayer(dt);
     // กล้องเลื่อนซ้าย-ขวา (pan) + ก้มเงยเล็กน้อย (tilt รอบแกนนอน) — ไม่หัน/หมุนมุมกล้อง
     const kv = Math.min(1, dt * 10);
     lobbyView.pan += (lobbyView.panT - lobbyView.pan) * kv;
@@ -2788,16 +2865,22 @@ function animate() {
     const loy = LOBBY_OY * lct - LOBBY_OZ * lst;
     const loz = LOBBY_OY * lst + LOBBY_OZ * lct;
     const lcamX = CAM.target.x + lobbyView.pan;
-    perspCam.position.set(lcamX, LOBBY_PIVOT_Y + loy, CAM.target.z + loz);
+    perspCam.position.set(lcamX + ix, LOBBY_PIVOT_Y + loy + iy, CAM.target.z + loz + iz);
     perspCam.zoom = CAM.zoom;
     perspCam.fov = 38;
     perspCam.updateProjectionMatrix();
-    perspCam.lookAt(lcamX, LOBBY_PIVOT_Y, CAM.target.z);
+    perspCam.lookAt(lcamX + ix * 0.4, LOBBY_PIVOT_Y + iy * 0.18, CAM.target.z);
     // สิ่งมีชีวิตในฉาก: นกนางนวล ปลากระโดด ว่าว ต้นปาล์มไหว เรือโคลง
     if (lobbyWorld) {
-      let rc = 0;
-      for (const p of players) if (p.ready) rc++;
-      setReadyZoneEnergy(lobbyWorld, rc);
+      if (flying) {
+        // neon power-up: แสงลาน READY วูบขึ้นแรงตอนกล้องบินลง แล้วค่อยจางกลับค่าปกติ
+        const ke = Math.min(1, lobbyIntro.ft / lobbyIntro.dur);
+        lobbyWorld.userData.readyEnergy = Math.sin(Math.PI * Math.min(1, ke * 1.06)) * 1.7;
+      } else {
+        let rc = 0;
+        for (const p of players) if (p.ready) rc++;
+        setReadyZoneEnergy(lobbyWorld, rc);
+      }
       animateLobbyLife(lobbyWorld, t, dt);
     }
     // คลื่นทะเล + เมฆลอย + ใบไม้ไหว (มีมิติ)
@@ -2981,6 +3064,7 @@ window.__gameDebug = {
   },
   get previewX() { return previewChar ? previewChar.position.x : null; },
   get boothAnim() { return !!boothAnim; },
+  introState: () => ({ active: lobbyIntro.active, swapped: lobbyIntro.swapped, ft: +lobbyIntro.ft.toFixed(2), zoom: +CAM.zoom.toFixed(3), camY: +perspCam.position.y.toFixed(2), bodyCls: document.body.className }),
   get lobbyView() { return { pan: +lobbyView.pan.toFixed(3), panT: +lobbyView.panT.toFixed(3), tilt: +lobbyView.tilt.toFixed(3), tiltT: +lobbyView.tiltT.toFixed(3), cam: perspCam.position.toArray().map(n => +n.toFixed(2)) }; },
   get boothView() { return { pan: +boothView.pan.toFixed(3), panT: +boothView.panT.toFixed(3), tilt: +boothView.tilt.toFixed(3), tiltT: +boothView.tiltT.toFixed(3), zoomMul: +boothView.zoomMul.toFixed(3) }; },
   get previewTransform() { return previewChar ? { x: +previewChar.position.x.toFixed(3), ry: +previewChar.rotation.y.toFixed(3), celebrate: !!previewChar.userData.celebrate } : null; },
