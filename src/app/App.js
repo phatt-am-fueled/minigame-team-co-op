@@ -58,6 +58,7 @@ controlsO.dampingFactor = 0.1;
 controlsO.minZoom = 1.2;
 controlsO.maxZoom = 10;
 controlsO.maxPolarAngle = Math.PI * 0.46;
+controlsO.enabled = false;   // ใช้ระบบ pan/tilt เอง (ไม่หมุนกล้อง)
 const controlsP = new OrbitControls(perspCam, renderer.domElement);
 controlsP.enableDamping = true;
 controlsP.dampingFactor = 0.08;
@@ -81,56 +82,120 @@ renderer.domElement.addEventListener('wheel', (e) => {
   CAM.zoom = Math.min(1.8, Math.max(0.28, CAM.zoom * (1 + (e.deltaY > 0 ? -0.12 : 0.12))));
 }, { passive: false });
 
-// ── ฉาก lobby หมุน/เอียงได้ด้วยการลาก (เมาส์/นิ้ว) + หยุดชั่วคราว • pinch ซูมบนมือถือ ──
+// ── กล้อง: ลากเพื่อ "เลื่อนซ้าย-ขวา" + "ก้ม-เงยเล็กน้อย" (ไม่หมุนหันกล้อง) + pinch/wheel ซูม ──
 const LOBBY_PIVOT_Y = 2.4;
-const LOBBY_R = Math.hypot(9.0, 17.3);
-const LOBBY_P0 = Math.atan2(9.0, 17.3);
-const lobbyView = { yaw: 0, pitch: LOBBY_P0, yawT: 0, pitchT: LOBBY_P0, pointers: new Map(), pinchDist: 0, pinchZoom: 0 };
+const LOBBY_OY = 9.0, LOBBY_OZ = 17.3;   // ระยะ offset ตั้งต้นจากจุดโฟกัส (สูง 9 · ถอยหลัง 17.3)
+const LOBBY_PAN_MAX = 3.2, LOBBY_TILT_MAX = 0.13;
+const lobbyView = { pan: 0, panT: 0, tilt: 0, tiltT: 0, pointers: new Map(), pinchDist: 0, pinchZoom: 0 };
 function resetLobbyView() {
-  lobbyView.yaw = lobbyView.yawT = 0;
-  lobbyView.pitch = lobbyView.pitchT = LOBBY_P0;
+  lobbyView.pan = lobbyView.panT = 0;
+  lobbyView.tilt = lobbyView.tiltT = 0;
   lobbyView.pointers.clear();
   lobbyView.pinchDist = 0;
 }
+function clampNum(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+
+// booth (home / join / customize): pan/tilt/zoom ผู้เล่น疊บน base pose (ไม่ใช้ OrbitControls หมุน)
+const boothView = { pan: 0, panT: 0, tilt: 0, tiltT: 0, zoomMul: 1, pointers: new Map(), pinchDist: 0, pinchZoom: 0 };
+function resetBoothView() {
+  boothView.pan = boothView.panT = 0;
+  boothView.tilt = boothView.tiltT = 0;
+  boothView.zoomMul = 1;
+  boothView.pointers.clear();
+  boothView.pinchDist = 0;
+}
+function boothPanLimit() { return phase === 'customize' ? 1.05 : 2.2; }
+const BOOTH_TILT_MAX = 0.11;
+function boothBaseZoom() { return (phase === 'customize' ? customBoothPose() : homeBoothPose()).zoom; }
+
+// ใส่ค่า pan/tilt/zoom ของผู้เล่นทับ base pose (ทิศกล้องคงเดิม — pan = เลื่อนขนาน, tilt = ก้มเงยรอบแกนนอน)
+function applyBoothUserView() {
+  const base = phase === 'customize' ? customBoothPose() : homeBoothPose();
+  const cam = base.camPos.clone(), tgt = base.target.clone();
+  const flat = new THREE.Vector3(tgt.x - cam.x, 0, tgt.z - cam.z);
+  if (flat.lengthSq() < 1e-8) flat.set(0, 0, -1);
+  flat.normalize();
+  const right = new THREE.Vector3().crossVectors(flat, new THREE.Vector3(0, 1, 0)).normalize();
+  cam.addScaledVector(right, boothView.pan); tgt.addScaledVector(right, boothView.pan);
+  const off = cam.clone().sub(tgt);
+  off.applyAxisAngle(right, boothView.tilt);
+  cam.copy(tgt).add(off);
+  orthoCam.position.copy(cam);
+  orthoCam.zoom = base.zoom * boothView.zoomMul;
+  orthoCam.updateProjectionMatrix();
+  orthoCam.lookAt(tgt);
+  controlsO.target.copy(tgt);
+  if (previewChar) { previewChar.position.x = base.previewX; previewChar.position.z = 0; }
+}
+
 renderer.domElement.style.touchAction = 'none';
+function activeDragView() {
+  if (phase === 'lobby' && !lobbyStart) return lobbyView;
+  if ((phase === 'home' || phase === 'join' || phase === 'customize') && !boothAnim) return boothView;
+  return null;
+}
 renderer.domElement.addEventListener('pointerdown', (e) => {
-  if (phase !== 'lobby' || lobbyStart) return;
+  const V = activeDragView();
+  if (!V) return;
   if (e.pointerType === 'mouse' && e.button !== 0) return;
-  lobbyView.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  V.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
   try { renderer.domElement.setPointerCapture(e.pointerId); } catch {}
-  if (lobbyView.pointers.size === 2) {
-    const pts = [...lobbyView.pointers.values()];
-    lobbyView.pinchDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y) || 1;
-    lobbyView.pinchZoom = CAM.zoom;
+  if (V.pointers.size === 2) {
+    const pts = [...V.pointers.values()];
+    V.pinchDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y) || 1;
+    V.pinchZoom = V === lobbyView ? CAM.zoom : boothView.zoomMul;
   }
 });
 renderer.domElement.addEventListener('pointermove', (e) => {
-  const p = lobbyView.pointers.get(e.pointerId);
-  if (!p) return;
-  if (phase !== 'lobby' || lobbyStart) return;
-  const dx = e.clientX - p.x, dy = e.clientY - p.y;
-  p.x = e.clientX; p.y = e.clientY;
-  if (lobbyView.pointers.size === 2) {
-    const pts = [...lobbyView.pointers.values()];
+  const isLobby = phase === 'lobby' && !lobbyStart;
+  const isBooth = (phase === 'home' || phase === 'join' || phase === 'customize') && !boothAnim;
+  const V = isLobby ? lobbyView : isBooth ? boothView : null;
+  if (!V) return;
+  const pt = V.pointers.get(e.pointerId);
+  if (!pt) return;
+  const dx = e.clientX - pt.x, dy = e.clientY - pt.y;
+  pt.x = e.clientX; pt.y = e.clientY;
+  if (V.pointers.size === 2) {
+    const pts = [...V.pointers.values()];
     const d = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y) || 1;
-    if (lobbyView.pinchDist > 0) CAM.zoom = Math.min(1.1, Math.max(0.28, lobbyView.pinchZoom * (d / lobbyView.pinchDist)));
+    if (V.pinchDist > 0) {
+      const ratio = d / V.pinchDist;
+      if (isLobby) CAM.zoom = clampNum(V.pinchZoom * ratio, 0.28, 1.1);
+      else boothView.zoomMul = clampNum(V.pinchZoom * ratio, 0.72, 1.45);
+    }
     return;
   }
   if (e.pointerType === 'mouse' && e.buttons === 0) return;
-  lobbyView.yawT = Math.max(-0.85, Math.min(0.85, lobbyView.yawT - dx * 0.005));
-  lobbyView.pitchT = Math.max(0.26, Math.min(0.98, lobbyView.pitchT - dy * 0.0038));
+  if (isLobby) {
+    // 1:1 กับผิวทราย: ลากขวา = กล้องเลื่อนซ้าย (ฉากตามมือ), ลากขึ้น/ลง = ก้มเงยเล็กน้อย
+    const wpp = (2 * Math.tan((19 * Math.PI) / 180) * 19.5 / Math.max(0.12, CAM.zoom)) / Math.max(1, window.innerHeight);
+    lobbyView.panT = clampNum(lobbyView.panT - dx * wpp, -LOBBY_PAN_MAX, LOBBY_PAN_MAX);
+    lobbyView.tiltT = clampNum(lobbyView.tiltT + dy * 0.0022, -LOBBY_TILT_MAX, LOBBY_TILT_MAX);
+  } else {
+    const pxW = (window.innerHeight * boothBaseZoom() * boothView.zoomMul) / (2 * FRUST);
+    boothView.panT = clampNum(boothView.panT - dx / Math.max(1, pxW), -boothPanLimit(), boothPanLimit());
+    boothView.tiltT = clampNum(boothView.tiltT + dy * 0.0024, -BOOTH_TILT_MAX, BOOTH_TILT_MAX);
+  }
 });
-const lobbyPointerEnd = (e) => {
-  lobbyView.pointers.delete(e.pointerId);
-  if (lobbyView.pointers.size < 2) lobbyView.pinchDist = 0;
+const dragPointerEnd = (e) => {
+  for (const V of [lobbyView, boothView]) {
+    V.pointers.delete(e.pointerId);
+    if (V.pointers.size < 2) V.pinchDist = 0;
+  }
 };
-renderer.domElement.addEventListener('pointerup', lobbyPointerEnd);
-renderer.domElement.addEventListener('pointercancel', lobbyPointerEnd);
-renderer.domElement.addEventListener('lostpointercapture', lobbyPointerEnd);
+renderer.domElement.addEventListener('pointerup', dragPointerEnd);
+renderer.domElement.addEventListener('pointercancel', dragPointerEnd);
+renderer.domElement.addEventListener('lostpointercapture', dragPointerEnd);
 renderer.domElement.addEventListener('dblclick', () => {
-  if (phase === 'lobby' && !lobbyStart) { lobbyView.yawT = 0; lobbyView.pitchT = LOBBY_P0; }
+  if (phase === 'lobby' && !lobbyStart) resetLobbyView();
+  else if ((phase === 'home' || phase === 'join' || phase === 'customize') && !boothAnim) resetBoothView();
 });
-
+renderer.domElement.addEventListener('wheel', (e) => {
+  if ((phase === 'home' || phase === 'join' || phase === 'customize') && !boothAnim) {
+    e.preventDefault();
+    boothView.zoomMul = clampNum(boothView.zoomMul * (e.deltaY > 0 ? 0.94 : 1.06), 0.72, 1.45);
+  }
+}, { passive: false });
 
 // แนวนอนล็อกที่ 0: ลาน READY ฝั่งซ้าย + ฉากทะเล/ท่าเรือกลาง-ขวา สมดุลในเฟรม ไม่แกว่งตามตัวละคร
 function lobbyCamX() { return 0; }
@@ -410,8 +475,6 @@ function updateBoothTween(dt) {
   if (A.t >= A.dur) {
     boothAnim = null;
     applyBoothPose(to);
-    controlsO.enabled = true;
-    controlsO.update();
     if (A.onDone) A.onDone();
   }
 }
@@ -666,12 +729,12 @@ function cameraView(mode) {
     return;
   }
   camera = orthoCam; controls = controlsO;
-  controlsO.enabled = true; controlsP.enabled = false;
+  controlsO.enabled = false; controlsP.enabled = false;
   orthoCam.zoom = mode === 'podiumShot' ? 1 : 3;
   orthoCam.updateProjectionMatrix();
   if (mode === 'podiumShot') { orthoCam.position.set(-3.4, 2.4, -3.6); controlsO.target.set(-6.2, 1.3, -6.2); }
   else { orthoCam.position.set(6, 5.5, 6); controlsO.target.set(0, 1.6, 0); }
-  controlsO.update();
+  orthoCam.lookAt(controlsO.target);
 }
 
 // ── free-roam input ──
@@ -727,6 +790,7 @@ function renderHome() {
   netClose();
   S.unbindBoss();
   boothAnim = null; leavingCustomize = false; previewSpin = null;
+  resetBoothView();
   phase = 'home';
   syncBoothDecor();
   audio.play('home');
@@ -761,6 +825,7 @@ function renderJoin() {
   netClose();
   S.unbindBoss();
   boothAnim = null; leavingCustomize = false; previewSpin = null;
+  resetBoothView();
   phase = 'join';
   syncBoothDecor();
   applyViewport();
@@ -769,14 +834,13 @@ function renderJoin() {
   lobbyWorld.visible = false;
   arena.visible = false;
   cameraView('booth');
+  resetBoothView();
   if (previewChar) {
     previewChar.position.x = -1.3; previewChar.position.z = 0;
     previewChar.rotation.set(0, 0, 0);
     resetPreviewMotion();
     if (previewChar.userData.nametag) previewChar.userData.nametag.visible = true;
-    applyBoothPose(homeBoothPose());
-    controlsO.enabled = true;
-    controlsO.update();
+    applyBoothUserView();
   }
   sm.show('join', () => S.joinScreen({
     initial: '',
@@ -802,8 +866,9 @@ function renderCustomize(from = 'home') {
   arena.visible = false;
   camera = orthoCam;
   controls = controlsO;
-  controlsO.enabled = true;
+  controlsO.enabled = false;
   controlsP.enabled = false;
+  resetBoothView();
   previewSpin = (dir) => rotatePreview(dir);   // Q/E หมุนตัวละครในหน้าแต่งตัวได้
 
   // เฟดหน้าเดิมออก (home/join)
@@ -824,7 +889,6 @@ function renderCustomize(from = 'home') {
 
 function showCustomizeScreen(from = 'home') {
   if (phase !== 'customize') return;
-  controlsO.enabled = true;
   sm.show('customize', () => S.customizeScreen({
     draft: { ...profile },
     doneLabel: (lastScreenBefore === 'join' || from === 'join') ? '✅ ไปเข้ารหัส' : '✅ ตกลง',
@@ -2615,8 +2679,7 @@ function quietToHome() {
 function onResize() {
   applyViewport();
   if (phase === 'customize' && !boothAnim && previewChar && document.querySelector('.screen.custom')) {
-    applyBoothPose(customBoothPose());
-    controlsO.update();
+    applyBoothUserView();
     updateCustomizeAnchors();
   }
 }
@@ -2632,25 +2695,29 @@ function animate() {
   const t = clock.elapsedTime;
 
   if (boothAnim) updateBoothTween(dt);
-  else if (camera === orthoCam && controlsO.enabled && (phase === 'home' || phase === 'join' || phase === 'customize')) controlsO.update();
+  if (!boothAnim && (phase === 'home' || phase === 'join' || phase === 'customize')) {
+    const kb = Math.min(1, dt * 12);
+    boothView.pan += (boothView.panT - boothView.pan) * kb;
+    boothView.tilt += (boothView.tiltT - boothView.tilt) * kb;
+    applyBoothUserView();
+  }
   if (booth.visible) animateLobbyLife(booth, t, dt);
 
   if (phase === 'lobby') {
     followPlayer(dt);
-    // กล้อง orbit รอบจุดใจกลางอ่าว — ลากเมาส์/นิ้วเพื่อหมุน (yaw/pitch) + ล้อ/pinch ซูม
+    // กล้องเลื่อนซ้าย-ขวา (pan) + ก้มเงยเล็กน้อย (tilt รอบแกนนอน) — ไม่หัน/หมุนมุมกล้อง
     const kv = Math.min(1, dt * 10);
-    lobbyView.yaw += (lobbyView.yawT - lobbyView.yaw) * kv;
-    lobbyView.pitch += (lobbyView.pitchT - lobbyView.pitch) * kv;
-    const cosLP = Math.cos(lobbyView.pitch);
-    perspCam.position.set(
-      CAM.target.x + Math.sin(lobbyView.yaw) * cosLP * LOBBY_R,
-      LOBBY_PIVOT_Y + Math.sin(lobbyView.pitch) * LOBBY_R,
-      CAM.target.z + Math.cos(lobbyView.yaw) * cosLP * LOBBY_R
-    );
+    lobbyView.pan += (lobbyView.panT - lobbyView.pan) * kv;
+    lobbyView.tilt += (lobbyView.tiltT - lobbyView.tilt) * kv;
+    const lct = Math.cos(lobbyView.tilt), lst = Math.sin(lobbyView.tilt);
+    const loy = LOBBY_OY * lct - LOBBY_OZ * lst;
+    const loz = LOBBY_OY * lst + LOBBY_OZ * lct;
+    const lcamX = CAM.target.x + lobbyView.pan;
+    perspCam.position.set(lcamX, LOBBY_PIVOT_Y + loy, CAM.target.z + loz);
     perspCam.zoom = CAM.zoom;
     perspCam.fov = 38;
     perspCam.updateProjectionMatrix();
-    perspCam.lookAt(CAM.target.x, LOBBY_PIVOT_Y, CAM.target.z);
+    perspCam.lookAt(lcamX, LOBBY_PIVOT_Y, CAM.target.z);
     // สิ่งมีชีวิตในฉาก: นกนางนวล ปลากระโดด ว่าว ต้นปาล์มไหว เรือโคลง
     if (lobbyWorld) animateLobbyLife(lobbyWorld, t, dt);
     // คลื่นทะเล + เมฆลอย + ใบไม้ไหว (มีมิติ)
@@ -2834,7 +2901,8 @@ window.__gameDebug = {
   },
   get previewX() { return previewChar ? previewChar.position.x : null; },
   get boothAnim() { return !!boothAnim; },
-  get lobbyView() { return { yaw: +lobbyView.yaw.toFixed(3), pitch: +lobbyView.pitch.toFixed(3), yawT: +lobbyView.yawT.toFixed(3), pitchT: +lobbyView.pitchT.toFixed(3) }; },
+  get lobbyView() { return { pan: +lobbyView.pan.toFixed(3), panT: +lobbyView.panT.toFixed(3), tilt: +lobbyView.tilt.toFixed(3), tiltT: +lobbyView.tiltT.toFixed(3), cam: perspCam.position.toArray().map(n => +n.toFixed(2)) }; },
+  get boothView() { return { pan: +boothView.pan.toFixed(3), panT: +boothView.panT.toFixed(3), tilt: +boothView.tilt.toFixed(3), tiltT: +boothView.tiltT.toFixed(3), zoomMul: +boothView.zoomMul.toFixed(3) }; },
   get previewTransform() { return previewChar ? { x: +previewChar.position.x.toFixed(3), ry: +previewChar.rotation.y.toFixed(3), celebrate: !!previewChar.userData.celebrate } : null; },
   get camPose() { return { pos: orthoCam.position.toArray().map(n => +n.toFixed(2)), target: controlsO.target.toArray().map(n => +n.toFixed(2)), zoom: +orthoCam.zoom.toFixed(3), camera: camera === orthoCam ? 'ortho' : 'persp' }; },
   get previewChar() { return previewChar; },
