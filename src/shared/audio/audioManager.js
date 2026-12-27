@@ -231,16 +231,36 @@ let bgmGain = null;
 let _bgmId = null;  // which bgm is playing
 
 const bgmPatterns = {
-  // home: สดใสขี้เล่น — ระนาด/อูคูเลเล่โทนสูง C เมเจอร์ จังหวะ 112 BPM (16 eighth-note loop) + เบสอ่อน ๆ
+  // home: สดใส 3 ท่อน (A–B–C) คนละทำนอง/คอร์ด + เว้นช่วงเงียบ 1 ห้องก่อนวนใหม่ — กันเบื่อ/ติดหู (Earworm)
   home(c) {
     const BPM = 112, eighth = 60 / BPM / 2;
-    const C3 = 130.81, F3 = 174.61, G3 = 196.0;
-    const C4 = 261.63, E4 = 329.63, F4 = 349.23, G4 = 392.0, A4 = 440.0, B4 = 493.88;
-    const C5 = 523.25, D5 = 587.33, E5 = 659.25, F5 = 698.46, G5 = 783.99, A5 = 880.0;
-    // ทำนองหลัก 16 ขั้น (C – F – G – C) — มีจังหวะหยุดให้เหมือนเกมปาร์ตี้
-    const melody = [C5, E5, G5, E5, F5, A5, G5, E5, D5, F5, A5, G5, E5, G5, C5, 0];
-    const bass = [C3, 0, 0, 0, F3, 0, 0, 0, G3, 0, 0, 0, C3, 0, 0, G3];
-    const chords = { 0: [C4, E4], 4: [F4, A4], 8: [G4, B4], 12: [C4, E4] };
+    const A3 = 220.0, B3 = 246.94, C4 = 261.63, D4 = 293.66, E4 = 329.63, F4 = 349.23, G4 = 392.0, A4 = 440.0, B4 = 493.88;
+    const C5 = 523.25, D5 = 587.33, E5 = 659.25, F5 = 698.46, G5 = 783.99, A5 = 880.0, B5 = 987.77, C6 = 1046.5;
+    const C3 = 130.81, D3 = 146.83, E3 = 164.81, F3 = 174.61, G3 = 196.0, A2 = 110.0;
+    const Z = 0;
+    // 3 ท่อน ท่อนละ 16 ขั้น (2 ห้อง) — แต่ละท่อนคนละคอร์ด/ทำนอง/ลีลา
+    const SECTIONS = [
+      { // A — ลัลล้า C เมเจอร์ กระโดดสนุก
+        melody: [C5, E5, G5, E5, F5, A5, G5, E5, D5, F5, A5, G5, E5, G5, C5, Z],
+        bass:   [C3, Z, Z, Z, F3, Z, Z, Z, G3, Z, Z, Z, C3, Z, Z, G3],
+        chords: { 0: [C4, E4], 4: [F4, A4], 8: [G4, B4], 12: [C4, E4] },
+        dur: 0.24, oct: 0.035, bassDur: 0.3,
+      },
+      { // B — ขี้เล่นขึ้น คอร์ด Dm–Am–F–G ( tonalities ต่างจาก A )
+        melody: [D5, F5, A5, F5, C5, E5, A5, E5, C5, F5, A5, F5, B4, D5, G5, D5],
+        bass:   [D3, Z, Z, Z, A2, Z, Z, Z, F3, Z, Z, Z, G3, Z, Z, Z],
+        chords: { 0: [D4, F4], 4: [A3, C4], 8: [F4, A4], 12: [G4, B4] },
+        dur: 0.18, oct: 0.05, bassDur: 0.22,
+      },
+      { // C — นุ่มลงแล้ววิ่งขึ้นปิดท้าย (จบด้วยเสียงค้างให้หายใจ)
+        melody: [E5, G5, E5, C5, D5, F5, D5, B4, C5, E5, G5, C6, B5, G5, E5, Z],
+        bass:   [A2, Z, Z, Z, F3, Z, Z, Z, C3, Z, Z, Z, G3, Z, Z, Z],
+        chords: { 0: [A3, C4], 4: [F4, A4], 8: [C4, E4], 12: [G4, B4] },
+        dur: 0.3, oct: 0.03, bassDur: 0.36,
+      },
+    ];
+    const REST_STEPS = 8;                       // เว้นช่วงเงียบ 1 ห้อง (2.14 วิ) หลังจบ 3 ท่อน
+    const CYCLE = SECTIONS.length * 16 + REST_STEPS;
     const now0 = c.currentTime;
     const out = c.createGain();
     out.gain.value = 0;
@@ -258,22 +278,29 @@ const bgmPatterns = {
       osc.connect(g); g.connect(out);
       osc.start(when); osc.stop(when + dur + 0.03);
     };
-    let idx = 0;
+    let step = 0;
     let nextAt = now0 + 0.06;
     const schedule = () => {
       const horizon = c.currentTime + 0.22;
       while (nextAt < horizon) {
-        const i = idx % 16, when = nextAt;
-        // ทำนอง: ระนาดโทนน่ารัก + ประกายอ๊อกเทฟเบา ๆ
-        pluck(melody[i], when, 0.24, 0.15, 'triangle');
-        if (melody[i]) pluck(melody[i] * 2, when, 0.12, 0.035, 'sine');
-        // เบส: บุ๊งเบา ๆ ต้นห้อง
-        pluck(bass[i], when, 0.3, 0.2, 'sine');
-        // คอร์ดอูคูเลเล่: สองสายตีคู่ตอนเริ่มห้อง (strum สั้น)
-        const ch = chords[i];
-        if (ch) { pluck(ch[0], when, 0.2, 0.06, 'triangle'); pluck(ch[1], when + 0.012, 0.2, 0.055, 'triangle'); }
+        const pos = step % CYCLE;
+        const when = nextAt;
+        if (pos < SECTIONS.length * 16) {
+          const sec = SECTIONS[Math.floor(pos / 16)];
+          const i = pos % 16;
+          const f = sec.melody[i];
+          // ทำนอง: ระนาดน่ารัก + ประกายอ๊อกเทฟ (ท่อน B/C ใช้โทนต่างกัน)
+          pluck(f, when, sec.dur, 0.15, 'triangle');
+          if (f) pluck(f * 2, when, 0.12, sec.oct, 'sine');
+          // เบสบุ๊งต้นห้อง
+          pluck(sec.bass[i], when, sec.bassDur, 0.2, 'sine');
+          // คอร์ดอูคูเลเล่ตีคู่ตอนเริ่มห้อง (strum สั้น)
+          const ch = sec.chords[i];
+          if (ch) { pluck(ch[0], when, 0.2, 0.06, 'triangle'); pluck(ch[1], when + 0.012, 0.2, 0.055, 'triangle'); }
+        }
+        // pos >= 48: เว้นช่วงเงียบ (ไม่ schedule อะไร) → หายใจก่อนวนท่อน A ใหม่
         nextAt += eighth;
-        idx++;
+        step++;
       }
     };
     schedule();
