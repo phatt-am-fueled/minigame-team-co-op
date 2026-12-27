@@ -239,10 +239,10 @@ export function buildArena() {
 
 // ── ค่าคงที่ล็อบบี้ ──
 export const LOBBY = { w: 24, d: 17 };
-// ผัง "อ่าวเสี้ยว + ลาน READY ชายหาด" v6 (START GAME / CUSTOM ย้ายขึ้นแผงขวาแล้ว):
-// ซ้าย = ลานไม้ READY (team/boss แบ่งซ้าย-ขวาด้วยตาข่ายวอลเลย์บอลกลางลาน) · กลาง = ท่าเรือ + เรือสปีดโบ๊ท/เรือพาย · ขวา = ทรายเล่น + ปาล์มเอน + พร็อพชายหาด
-// กลางล่าง = จุดรวมพล (spawn) · กลางบน = ท่าเรือ & อ่าว · ด้านหลัง = ทะเล/เกาะ/ประภาคารติดขอบฟ้า
-export const READY_ZONE = { x: -5.7, z: 1.7, w: 8.0, d: 6.4 };     // x −9.7..−1.7 · z −1.5..4.9 · team/boss: ซ้าย A (แดง) x<−5.7 · ขวา B (น้ำเงิน) x>−5.7
+// ผัง "อ่าวเสี้ยว + ลาน READY กลางหาด" v7 (START GAME / CUSTOM อยู่บนแผงขวา):
+// กลาง = ลานไม้ READY ผืนใหญ่ (team/boss แบ่งซ้าย-ขวาด้วยตาข่ายวอลเลย์บอลกลางลาน) · ด้านหลัง = ท่าเรือ + เรือสปีดโบ๊ท/เรือพาย · ซ้าย/ขวา = ทรายเล่น + พร็อพชายหาด
+// กลางล่าง = จุดรวมพล (spawn) · ด้านหลัง = ทะเล/เกาะ/ประภาคารติดขอบฟ้า
+export const READY_ZONE = { x: 0, z: 2.0, w: 11.4, d: 6.4 };     // x −5.7..5.7 · z −1.2..5.2 · team/boss: ซ้าย A (แดง) x<0 · ขวา B (น้ำเงิน) x>0
 export const SPAWN = { x: 0, z: 10.55 };
 const LOBBY_Z_MIN = -6.9;
 const LOBBY_Z_MAX = 11.5;
@@ -256,13 +256,13 @@ const PIER_FUNNEL_SLOPE = 1.42;
 // ช่องเกิด 12 ช่อง อยู่ "ด้านหลังโซน" (ฝั่งใต้) พ้นระยะเงาของตัวละครที่ทอดขึ้นไปทับโซน:
 // แถวหน้า 5 ช่อง (ห่างกัน 1.8) + แถวหลัง 6 ช่อง + ช่องกลางหลังสุดสำหรับโฮสต์/คนที่ 12
 const SPAWN_SLOTS = [
-  { x: 0, z: 10.55 },                                                // 0 ผู้เล่นหลัก (แถวหน้า)
-  { x: -1.65, z: 10.55 }, { x: 1.65, z: 10.55 },                     // 1-2 ขนาบซ้าย-ขวา
-  { x: -3.3, z: 10.55 }, { x: 3.3, z: 10.55 },                       // 3-4 ปีกนอก
-  { x: -0.9, z: 9.88 }, { x: 0.9, z: 9.88 },                         // 5-6 แถวหลังชิดกลาง
-  { x: -1.75, z: 9.88 }, { x: 1.75, z: 9.88 },                       // 7-8 แถวหลังปีกใน
-  { x: -2.6, z: 9.88 }, { x: 2.6, z: 9.88 },                         // 9-10 แถวหลังปีกนอก (ชิดในกันป้ายชื่อชนแผ่น READY/CUSTOM)
-  { x: 0, z: 9.88 },                                                 // 11 โฮสต์โหมด host / คนสุดท้าย (กลางแถวหลัง)
+  { x: 0, z: 10.9 },                                                 // 0 ผู้เล่นหลัก (แถวหน้า)
+  { x: -1.6, z: 10.9 }, { x: 1.6, z: 10.9 },                         // 1-2 ขนาบซ้าย-ขวา
+  { x: -3.2, z: 10.85 }, { x: 3.2, z: 10.85 },                       // 3-4 ปีกนอก
+  { x: -0.85, z: 10.3 }, { x: 0.85, z: 10.3 },                       // 5-6 แถวหลังชิดกลาง
+  { x: -1.7, z: 10.28 }, { x: 1.7, z: 10.28 },                       // 7-8 แถวหลังปีกใน
+  { x: -2.55, z: 10.26 }, { x: 2.55, z: 10.26 },                     // 9-10 แถวหลังปีกนอก
+  { x: 0, z: 10.28 },                                                // 11 โฮสต์โหมด host / คนสุดท้าย (กลางแถวหลัง)
 ];
 export function lobbySpawnSlot(i) {
   const s = SPAWN_SLOTS[((i % SPAWN_SLOTS.length) + SPAWN_SLOTS.length) % SPAWN_SLOTS.length];
@@ -852,7 +852,7 @@ function buildReadyDeck(parent) {
   addBeam(0.16, ed, RZ.x + ew / 2, RZ.z);
   // ขั้นบันไดไม้ด้านหน้า (ตรงช่องทางเข้า)
   for (let i = 0; i < 2; i++) {
-    const step = new THREE.Mesh(new THREE.BoxGeometry(2.9 - i * 0.3, 0.07, 0.34), i ? edgeMat : edgeMatDark);
+    const step = new THREE.Mesh(new THREE.BoxGeometry(3.4 - i * 0.35, 0.07, 0.34), i ? edgeMat : edgeMatDark);
     step.position.set(RZ.x, 0.04, RZ.z + hd + 0.68 + i * 0.36);
     step.receiveShadow = true; step.castShadow = true;
     g.add(step);
@@ -872,21 +872,24 @@ function buildReadyDeck(parent) {
     return { x, y: postH - 0.08, z };
   };
   const zBack = fz - bz, zFront = fz + bz;
-  const backL = addPost(fx - bx, zBack), backC = addPost(fx, zBack), backR = addPost(fx + bx, zBack);
-  const leftM = addPost(fx - bx, fz), rightM = addPost(fx + bx, fz);
-  const gapPost = 1.75;                       // ห่างจากกลางลาน → ช่องทางเข้ากว้าง 3.5
-  const frontLIn = addPost(fx - gapPost, zFront), frontLOut = addPost(fx - bx, zFront);
-  const frontRIn = addPost(fx + gapPost, zFront), frontROut = addPost(fx + bx, zFront);
-  const addRope = (a, b, sag = 0.14) => {
+  // เสาหลายต้นตามขอบลานกว้าง (หลัง 5 ต้น · ข้างละ 4 ต้น · หน้าเว้นช่องทางเข้ากลาง)
+  const backPosts = [-bx, -bx * 0.5, 0, bx * 0.5, bx].map((dx) => addPost(fx + dx, zBack));
+  const sideZ = [fz - hd * 0.34, fz + hd * 0.34, zFront];
+  const leftPosts = [backPosts[0], ...sideZ.map((pz) => addPost(fx - bx, pz))];
+  const rightPosts = [backPosts[4], ...sideZ.map((pz) => addPost(fx + bx, pz))];
+  const gapPost = 1.9;                        // ห่างจากกลางลาน → ช่องทางเข้ากว้าง 3.8
+  const frontLIn = addPost(fx - gapPost, zFront), frontRIn = addPost(fx + gapPost, zFront);
+  const addRope = (a, b, sag = 0.16) => {
     const mid = new THREE.Vector3((a.x + b.x) / 2, (a.y + b.y) / 2 - sag, (a.z + b.z) / 2);
     const curve = new THREE.QuadraticBezierCurve3(new THREE.Vector3(a.x, a.y, a.z), mid, new THREE.Vector3(b.x, b.y, b.z));
     const rope = new THREE.Mesh(new THREE.TubeGeometry(curve, 12, 0.032, 5), ropeMat);
     rope.castShadow = true; g.add(rope);
   };
-  addRope(frontLOut, leftM); addRope(leftM, backL);
-  addRope(backL, backC); addRope(backC, backR);
-  addRope(backR, rightM); addRope(rightM, frontROut);
-  addRope(frontLOut, frontLIn); addRope(frontRIn, frontROut);
+  for (let i = 0; i < backPosts.length - 1; i++) addRope(backPosts[i], backPosts[i + 1]);
+  for (let i = 0; i < leftPosts.length - 1; i++) addRope(leftPosts[i], leftPosts[i + 1]);
+  for (let i = 0; i < rightPosts.length - 1; i++) addRope(rightPosts[i], rightPosts[i + 1]);
+  addRope(leftPosts[leftPosts.length - 1], frontLIn);
+  addRope(frontRIn, rightPosts[rightPosts.length - 1]);
   parent.add(g);
   return g;
 }
@@ -969,11 +972,11 @@ function rebuildReadyZone(parent, mode) {
   const matMargin = 0.42;
   const matW = RZ.w - matMargin * 2;          // 7.16
   const matD = RZ.d - matMargin * 2;          // 5.56
-  const signZ = RZ.z - hd - 1.02;
+  const signZ = RZ.z + hd + 0.8;   // แถวป้ายหน้าลาน (ใต้บันไดทางเข้า)
   if (!lay.split) {
     addMat(RZ.x, RZ.z, matW, matD, { color: lay.color, title: lay.title, sub: lay.sub });
     addGlow(RZ.x, RZ.z, lay.color, RZ.w + 3.8, RZ.d + 2.2, 0.22);
-    addWoodSign(zone, { x: RZ.x, y: 0.1, z: signZ, rotY: 0, w: 3.1, h: 1.02, title: 'READY ZONE', sub: 'ยืนบนลานไม้ = พร้อมเล่น', color: lay.color });
+    addWoodSign(zone, { x: RZ.x - 3.0, y: 0.1, z: signZ, rotY: 0, w: 3.1, h: 1.02, title: 'READY ZONE', sub: 'ยืนบนลานไม้ = พร้อมเล่น', color: lay.color });
     addFlag(zone, { x: RZ.x - hw + 0.22, z: RZ.z - hd + 0.18, color: lay.color });
     addFlag(zone, { x: RZ.x + hw - 0.22, z: RZ.z - hd + 0.18, color: lay.color });
   } else {
@@ -984,7 +987,7 @@ function rebuildReadyZone(parent, mode) {
       const cx = RZ.x + dir * (gap / 2 + halfW / 2);
       addMat(cx, RZ.z, halfW, matD, { color: h.color, title: h.title, sub: h.sub });
       addGlow(cx, RZ.z, h.color, halfW + 2.6, RZ.d + 1.6, 0.22);
-      addWoodSign(zone, { x: cx, y: 0.1, z: signZ, rotY: 0, w: 2.55, h: 0.94, title: h.title, sub: h.sub, color: h.color });
+      addWoodSign(zone, { x: dir * 3.2, y: 0.1, z: signZ, rotY: 0, w: 2.55, h: 0.94, title: h.title, sub: h.sub, color: h.color });
       addFlag(zone, { x: RZ.x + dir * (hw - 0.22), z: RZ.z - hd + 0.18, color: h.color });
       addFlag(zone, { x: RZ.x + dir * (hw - 0.22), z: RZ.z + hd - 0.15, color: h.color });
     });
@@ -2519,8 +2522,8 @@ export function buildLobby(activeMode = MODES[0], initialSettings = null) {
   addCrab(g, 10.45, 7.65, '#FF3B30');
   addShell(g, 9.55, 9.85, '#FFB4C8', 0.7, 1.2);
   // กลางทราย (ระหว่างลาน READY กับจุดรวมพล) + ริวน้ำ
-  addStarfish(g, 1.2, 5.1, 0.3, '#FFD600', 0.4);
-  addStarfish(g, 3.1, 3.2, 0.27, '#FF7A00', 0.9);
+  addStarfish(g, 1.2, 6.3, 0.3, '#FFD600', 0.4);
+  addStarfish(g, 4.2, 6.6, 0.27, '#FF7A00', 0.9);
   addShell(g, 1.9, 7.6, '#FFB4C8', 0.5, 1.2);
   addShell(g, -0.7, 8.9, '#FFE58A', 2.2, 1.1);
   addStarfish(g, -10.9, -2.3, 0.3, '#FFD600', 0.9);

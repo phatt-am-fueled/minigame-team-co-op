@@ -73,6 +73,7 @@ function applySettings() {
 
 // ── helpers ──
 function tone(c, { freq = 440, type = 'square', dur = 0.1, vol = 0.3, ramp = -1, pan = 0 } = {}) {
+  if (!Number.isFinite(freq) || !Number.isFinite(dur) || !Number.isFinite(vol)) return;
   ensureMaster();
   const now = c.currentTime;
   const osc = c.createOscillator();

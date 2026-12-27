@@ -13,7 +13,7 @@ import { ScreenManager, toast, confetti } from '../shared/ui/ui.js';
 import * as S from './screens.js';
 import { PartyClient, resolvePartyHost } from '../shared/net/partyClient.js';
 const { bossCanvasEl, ensureBossCanvas, syncBossCanvasSize } = S;
-import { WORDS, ROUND, PRESETS, MODES, WORD_TIERS, DEFAULT_SETTINGS, BOSS_HP_CHOICES } from '../shared/config/presets.js';
+import { WORDS, ROUND, PRESETS, MODES, WORD_TIERS, DEFAULT_SETTINGS, BOSS_HP_CHOICES, EMOJI_CHOICES, COLOR_CHOICES, FACE_TINTS, PATTERNS, RANDOM_NAMES } from '../shared/config/presets.js';
 import { audio, sfx } from '../shared/audio/audioManager.js';
 
 const scene = new THREE.Scene();
@@ -192,6 +192,7 @@ let hudAccum = 0;
 // ── 3D players ──
 const playerObjs = new Map();  // id -> Group
 let previewChar = null;
+let previewSpin = null;      // (dir) => เปิดเมื่ออยู่ในหน้าจอแต่งตัว; null = ปิด (ใช้ Q/E หมุนตัวในล็อบบี้)
 
 function disposeObj(obj) {
   obj.traverse((o) => {
@@ -253,8 +254,22 @@ function setPreview(profileObj, offX = 0) {
   clearPreview();
   previewChar = createCharacter(profileObj);
   previewChar.position.set(offX, 0.02, 0);
-  previewChar.userData.ntBoost = 0.42;   // ป้ายชื่อพรีวิวเล็กลงพอดีจอ
+  previewChar.userData.ntBoost = 0.5;    // ป้ายชื่อพรีวิว (ยังเล็กกว่าล็อบบี้)
+  refreshPreviewStage();
   charHolder.add(previewChar);
+}
+
+function refreshPreviewStage() {
+  if (!previewChar) return;
+  const c = previewChar;
+  c.userData.previewSpinV = 0;
+  c.userData.celebrate = false;
+  const u = c.userData;
+  u.hop.y = 0; u.hop.vy = 0; u.landT = 0; u.airFactor = 0;
+  u.armL.rotation.x = -0.15; u.armR.rotation.x = -0.15;
+  c.rotation.set(0, 0, 0);
+  c.position.set(phase === 'customize' ? -1.25 : -1.3, 0.02, 0);
+  if (u.nametag) u.nametag.scale.set(3.2 * (u.ntBoost || 1), 0.8 * (u.ntBoost || 1), 1);
 }
 
 // ── viewport: แยกพื้นที่เวที 3D (ซ้าย) กับแผงคำ (ขวา) ตอนอยู่ในเกม ──
@@ -491,10 +506,11 @@ window.addEventListener('keydown', (e) => {
       e.preventDefault();
       keys.add(k);
     }
-    if (k === 'q') rotateLocal(1);
-    if (k === 'e') rotateLocal(-1);
+    if (k === 'q') previewSpin ? previewSpin(1) : rotateLocal(1);
+    if (k === 'e') previewSpin ? previewSpin(-1) : rotateLocal(-1);
     if (k === ' ') {
       e.preventDefault();
+      if (previewSpin) { previewSpin(Math.random() < 0.5 ? 1 : -1); return; }
       const obj = playerObjs.get('you');
       if (obj) hopCharacter(obj);
     }
@@ -510,6 +526,7 @@ function eatKeys() { keys.clear(); }
 
 function onBackPressed() {
   if (lobbyStart) return;   // กำลังนับถอยหลังเข้าเกม — ปิดไม่ได้
+  if (phase === 'customize') return;   // ใช้ปุ่ม ✓ ตกลงในหน้าต่างแต่งตัวแทน
   if (document.getElementById('audio-panel')) { hideAudioPanel(); return; }
   if (document.getElementById('mode-panel')) { hideModePanel(); return; }
   if (phase === 'join') { renderHome(); return; }
@@ -584,7 +601,12 @@ function renderCustomize(from = 'home') {
   lobbyWorld.visible = false;
   arena.visible = false;
   cameraView('booth');
-  setPreview(profile, -1.5);   // ตัวละครอยู่ซ้ายจอ → พาเนลแต่งตัวอยู่ขวาไม่บัง
+  const rig = controlsO.target;
+  rig.set(0, 1.15, 0);
+  orthoCam.position.set(0, 2.55, 6.4);
+  controlsO.update();
+  setPreview(profile, -1.5);
+  previewSpin = null;
   sm.show('customize', () => S.customizeScreen({
     draft: { ...profile },
     doneLabel: (lastScreenBefore === 'join' || (from === 'join')) ? '✅ ไปเข้ารหัส' : '✅ ตกลง',
@@ -594,10 +616,35 @@ function renderCustomize(from = 'home') {
       profile = { ...profile, ...patch };
       if (nameOnly && previewChar) setCharacterName(previewChar, profile.name);
       else setPreview(profile, -1.5);
-      const btn = document.querySelector('.custom-card .actions .primary');
+      const btn = document.querySelector('.custom-panel .confirm-btn');
       if (btn) btn.disabled = !profile.name;
-      const nameInput = document.querySelector('.custom-card input[type=text]');
-      if (nameInput && nameInput.value !== profile.name) nameInput.value = profile.name;
+    },
+    onRandomize: () => {
+      const pool = {
+        emoji: EMOJI_CHOICES[Math.floor(Math.random() * EMOJI_CHOICES.length)],
+        color: COLOR_CHOICES[Math.floor(Math.random() * COLOR_CHOICES.length)],
+        faceTint: FACE_TINTS[Math.floor(Math.random() * FACE_TINTS.length)],
+        pattern: PATTERNS[Math.floor(Math.random() * PATTERNS.length)].id,
+      };
+      profile = { ...profile, ...pool };
+      setPreview(profile, -1.5);
+      if (previewChar) previewChar.userData.previewSpinV = Math.random() < 0.5 ? -6 : 6;
+      sfx.click();
+      const tabs = document.querySelectorAll('.custom-tab');
+      tabs.forEach((t) => t.classList.remove('sel'));
+      const faceTab = document.querySelector('.custom-tab');
+      if (faceTab) faceTab.classList.add('sel');
+      const panes = document.querySelectorAll('.custom-pane');
+      panes.forEach((pn, i) => { pn.hidden = i !== 0; });
+      renderCustomize(from);
+    },
+    onSpin: (dir) => { if (previewChar) previewChar.userData.previewSpinV = dir * 4.5; },
+    onEmote: (kind) => {
+      if (!previewChar) return;
+      const u = previewChar.userData;
+      if (kind === 'hop') hopCharacter(previewChar, 0.55);
+      else if (kind === 'cheer') { u.celebrate = true; sfx.combo(); }
+      else if (kind === 'spin') u.previewSpinV = Math.random() < 0.5 ? -14 : 14;
     },
     onDone: () => {
       if (lastScreenBefore === 'join') { renderJoin(); return; }
@@ -2425,7 +2472,16 @@ function animate() {
   }
   updateFx(dt);
 
-  if (previewChar) tickCharacter(previewChar, t, dt);
+  if (previewChar) {
+    const pv = previewChar.userData;
+    if (pv.previewSpinV !== 0) {
+      previewChar.rotation.y += pv.previewSpinV * dt;
+      pv.previewSpinV *= Math.max(0, 1 - dt * 4.5);
+      if (Math.abs(pv.previewSpinV) < 0.02) pv.previewSpinV = 0;
+    }
+    if (pv.celebrate && phase !== 'customize') pv.celebrate = false;
+    tickCharacter(previewChar, t, dt);
+  }
 
   if (gameState === 'countdown') {
     countdown -= dt;
