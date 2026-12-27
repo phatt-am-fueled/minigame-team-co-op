@@ -1,5 +1,6 @@
 // ── แม่แบบ/ตัวเลือก/บอท/คลังคำ ──
 import { FACE_EMOJI } from '../game/emoji-svg.js';
+import { SKIN_PATTERNS } from '../game/skinPatterns.js';
 
 export const PRESETS = {
   player: { name: 'Player', emoji: '😀', color: '#3b82f6', pattern: 'solid' },
@@ -22,12 +23,8 @@ export const FACE_TINTS = [
   '#e879f9', '#67e8f9', '#f97316', '#a3e635', '#a855f7', '#f472b6',
 ];
 
-export const PATTERNS = [
-  { id: 'solid',  label: 'เรียบ',  icon: '🟦' },
-  { id: 'stripe', label: 'ลายแถบ', icon: '➖' },
-  { id: 'dot',    label: 'ลายจุด', icon: '🔵' },
-  { id: 'star',   label: 'ลายดาว', icon: '⭐' },
-];
+// ลายผิว 26 แบบ (สร้าง texture procedural ใน src/shared/game/skinPatterns.js)
+export const PATTERNS = SKIN_PATTERNS;
 
 export const RANDOM_NAMES = ['Noob', 'Chaos', 'Pom', 'Kid', 'Jub', 'Bibi', 'Mona', 'Tao'];
 

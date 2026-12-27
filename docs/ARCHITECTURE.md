@@ -10,8 +10,9 @@ index.html
        └─ src/app/App.js    "สมอง" ของเกม (state machine + 3D loop + wiring ทุกอย่าง)
             ├─ config/presets.js        ข้อมูลตั้งต้น: MODES, WORD_TIERS, WORDS, ตัวละคร, DEFAULT_SETTINGS
             ├─ game/world.js            ฉาก 3D: lobby, arena, podium
-            ├─ game/character3d.js      ตัวละคร chibi 3D + ป้ายชื่อ/มงกุฎ/ป้ายพร้อม
+            ├─ game/character3d.js      ตัวละคร chibi 3D + ป้ายชื่อ/มงกุฎ/ป้ายพร้อม + ทา texture ลายผิว
             ├─ game/emoji-render.js     อีโมจิ → canvas texture
+            ├─ game/skinPatterns.js     ลายผิว 26 แบบ (procedural canvas tile) + dataURL ตัวอย่าง
             ├─ app/screens.js           หน้าจอ HTML ทั้งหมด (home, customize, lobby HUD, game HUD, results)
             ├─ app/ui.js                helper: el(), ScreenManager, toast(), confetti()
             └─ minigames/registry.js    variant → คลาส Round (TypingRound / AttackRound / BossRound)
@@ -85,7 +86,7 @@ export class ExampleRound {
 | `DEFAULT_SETTINGS` | ค่าเริ่มต้น: `modeId`, `teamRule`, `duration`, `bossHp` |
 | `WORD_TIERS`, `WORDS_BY_TIER`, `WORDS` | คำ 5 ระดับสำหรับ Attack/Team และคำโหมดปกติ |
 | `BOSS_HP_CHOICES` | ตัวเลือก HP บอสในแผง CUSTOM |
-| `PRESETS`, `EMOJI_CHOICES`, `COLOR_CHOICES`, `FACE_TINTS`, `PATTERNS` | ตัวละคร/หน้าตาเริ่มต้น |
+| `PRESETS`, `EMOJI_CHOICES`, `COLOR_CHOICES`, `FACE_TINTS`, `PATTERNS` | ตัวละคร/หน้าตาเริ่มต้น — `EMOJI_CHOICES` 31 หน้า (3 หมวด), `FACE_TINTS` 12 สี, `PATTERNS` = `SKIN_PATTERNS` 26 ลาย (texture ทาบหัว/ตัว/แขน/ขา ผ่าน `bodyMat.map`+`legMat.map`) |
 
 ## 6. ฉาก 3D — `src/shared/game/world.js`
 - `buildBooth()`, `buildLobby(mode, settings)`, `buildArena()`, `createResultPodium()`
@@ -94,6 +95,12 @@ export class ExampleRound {
 - `rebuildLobbyModePanels(lobby, mode, settings)` อัปเดตพรม/ตาข่าย/ป้าย/ธงบนลาน READY ตามโหมด (เขียว / ซ้ายแดง-ขวาน้ำเงิน / ซ้ายฟ้า-ขวาแดง) โดยไม่สร้างฉากใหม่
 - ฉากประกอบ: ลานไม้ + รั้วเชือก (`buildReadyDeck`), ท่าเรือกลางอ่าว + เรือสปีดโบ๊ทผูกท่า/เรือพาย, เรือหัวโทงฝั่งขวา, โขดหินมนขนาบท่าเรือ, โฟมคลื่นริมหาด, ร่ม/เก้าอี้/โต๊ะเครื่องดื่มริมซ้าย, ปาล์มเอน + ปราสาททราย/ผ้าเช็ดตัว/ลูกบอลริมขวา
 - ฉากโทนทะเล: อ่าวเสี้ยว `shoreZ(x)`, ท่าเรือไม้, เกาะ+ประภาคาร, เรือใบ, เมฆ, พระอาทิตย์, พร็อพชายหาด — กล้องล็อบบี้ก้ม 27.5° (`CAM_OFFSET_Y/Z` ใน App.js) เพื่อเห็นหน้าตัวละครชัดและให้เส้นขอบฟ้าติดขอบบน
+
+### 6.1 หน้าต่างแต่งตัว (customize v3)
+- ซ้าย: เวทีตัวละคร 3D (`renderCustomize` ตั้งกล้อง booth ตรง) + **ป้ายชื่อเหนือหัว** (`.custom-nametag input` พิมพ์ชื่อได้เลย) + **ปุ่ม 🎲 สุ่มลุค** (`onRandomize` → emoji/color/faceTint/pattern + หมุนติ้ว) + **แถบ UNDERFEET** หมุน ↺↻ / กระโดด / ดีใจ (`celebrate`) / หมุนติ้ว (`previewSpinV`)
+- ขวา: แผง 3 แท็บ — ① ใบหน้า (preset 4 + emoji 31 แบบ 5 คอลัมน์) ② สี (tint 12 + body 12 วงกลมแถวละ 6) ③ ลวดลาย (26 แบบ แสดงภาพตัวอย่างจาก `skinPatternDataURL(id, bodyColor)` ตามสีตัวจริง)
+- `customizeScreen` เก็บ state `cur` แล้ว `refresh()` วาดกริด/สวอชใหม่ (ไม่แตะ input ชื่อ); เลือกของ → `onChange(patch)` → App `setPreview(profile,-1.5)` (สร้างตัวละครใหม่ + เก็บมุมหมุนเดิม)
+- ลายผิว: `createCharacter` เรียก `applyPatternTexture(bodyMat, legMat, pattern, bodyColor)` — tile procedural 512px ทาบ `bodyMat.map` (หัว/ลำตัว/แขน/หู/จุก) + `legMat.map` (ขา) ด้วย `SKIN_PATTERN_REPEAT` ต่อลาย (เช่น แถบ/รุ้ง = [2,1]) → เห็นลายทุกมุมมอง ด้านหลัง/ข้าง
 
 ## 7. กล้อง/เลย์เอาต์
 - เดสก์ท็อปเท่านั้น: เวที 3D ซ้าย ~60% + แผงข้อมูลขวา 40% (`lobbyPanelW()` / `applyViewport()` ใน App.js)

@@ -174,6 +174,11 @@ export function drawEmojiCanvasTinted(emoji, { size = 256, color = '#ffffff', bg
 }
 
 // dataURL สำหรับ <img> ใน HTML (preview UI)
+const _previewCache = new Map();
 export function emojiPreviewURL(emoji, { size = 64, color = '#3b82f6', bg = 'rgba(30,41,59,0.9)' } = {}) {
-  return drawEmojiCanvasTinted(emoji, { size, color, bg }).toDataURL('image/png');
+  const key = emoji + '|' + size + '|' + color + '|' + (bg || '');
+  if (_previewCache.has(key)) return _previewCache.get(key);
+  const url = drawEmojiCanvasTinted(emoji, { size, color, bg }).toDataURL('image/png');
+  _previewCache.set(key, url);
+  return url;
 }

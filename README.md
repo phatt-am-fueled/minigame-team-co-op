@@ -120,8 +120,9 @@ Project นี้ถูกออกแบบให้ **เพิ่มมิน
 │  ├─ shared/                      # 🔹 ของใช้ร่วมกันทั้งโปรเจกต์
 │  │  ├─ game/
 │  │  │  ├─ world.js               # ฉาก 3D: ล็อบบี้, สนามแข่ง, โพเดียม
-│  │  │  ├─ character3d.js         # ตัวละคร chibi 3D (สร้าง/อนิเมชัน/ป้าย/มงกุฎ)
+│  │  │  ├─ character3d.js         # ตัวละคร chibi 3D (สร้าง/อนิเมชัน/ป้าย/มงกุฎ/ทา texture ลายผิว)
 │  │  │  ├─ emoji-render.js        # render อีโมจิ → canvas/texture
+│  │  │  ├─ skinPatterns.js        # ลายผิว 26 แบบ (procedural canvas: ทาบทั้งหัว/ตัว/แขน/ขา) + ภาพตัวอย่าง
 │  │  │  └─ emoji-svg.js           # SVG data ของอีโมจิหน้า
 │  │  ├─ config/
 │  │  │  └─ presets.js             # MODES, WORDS, สี/ตัวละคร, DEFAULT_SETTINGS

@@ -1,5 +1,6 @@
 // ── หน้าจอทั้งหมด (emoji เป็นเส้นขาวดำย้อมสีได้ทุกจุด) ──
 import { EMOJI_CHOICES, COLOR_CHOICES, FACE_TINTS, PATTERNS, PRESETS, WORD_TIERS } from '../shared/config/presets.js';
+import { skinPatternDataURL } from '../shared/game/skinPatterns.js';
 import { emojiPreviewURL } from '../shared/game/emoji-render.js';
 import { el } from '../shared/ui/ui.js';
 // bossCanvasEl removed
@@ -109,13 +110,14 @@ export function joinScreen({ initial, onJoin, onBack }) {
 // ── CUSTOMIZE ──
 export function customizeScreen({ draft, onChange, onRandomize, onSpin, onEmote, onDone, doneLabel = '✓ ตกลง' }) {
   const root = el('div', 'screen custom');
-
   const wrap = el('div', 'custom-wrap');
+
+  // ค่าเริ่มต้น normalize เผื่อ profile ยังไม่เคยเลือก
+  let cur = { faceTint: '#ffffff', pattern: 'solid', ...draft };
 
   // ══ ซ้าย: เวทีโชว์ตัวละคร — ป้ายชื่อเหนือหัว · ปุ่มสุ่มลุค 🎲 · แถบคุมใต้เท้า ══
   const stage = el('div', 'custom-stage');
 
-  // ป้ายชื่อเหนือหัว (พิมพ์เปลี่ยนชื่อได้เลย ไม่ต้องลงไปหา in the panel)
   const nameTag = el('label', 'custom-nametag');
   nameTag.append(el('span', 'cn-label', '✏️'));
   const nameInput = el('input', null);
@@ -123,12 +125,10 @@ export function customizeScreen({ draft, onChange, onRandomize, onSpin, onEmote,
   nameInput.maxLength = 12;
   nameInput.placeholder = 'ชื่อของคุณ';
   nameInput.autocomplete = 'off';
-  nameInput.value = draft.name || '';
-  nameInput.addEventListener('input', () => onChange({ name: nameInput.value.trim().slice(0, 12) }));
+  nameInput.value = cur.name || '';
   nameTag.appendChild(nameInput);
   stage.appendChild(nameTag);
 
-  // 🎲 สุ่มลุค
   const dice = el('button', 'dice-btn', '🎲');
   dice.type = 'button';
   dice.title = 'สุ่มลุคใหม่';
@@ -139,7 +139,6 @@ export function customizeScreen({ draft, onChange, onRandomize, onSpin, onEmote,
   });
   stage.appendChild(dice);
 
-  // แถบควบคุมใต้เท้า: หมุนซ้าย/ขวา · กระโดด · ดีใจ · หมุนติ้ว
   const dock = el('div', 'custom-dock');
   const dbtn = (label, title, fn) => {
     const bb = el('button', 'dock-btn', label);
@@ -155,35 +154,42 @@ export function customizeScreen({ draft, onChange, onRandomize, onSpin, onEmote,
   dock.appendChild(dbtn('🙌', 'ดีใจ', () => onEmote && onEmote('cheer')));
   dock.appendChild(dbtn('🌀', 'หมุนติ้ว', () => onEmote && onEmote('spin')));
   stage.appendChild(dock);
-
   wrap.appendChild(stage);
 
-  // ══ ขวา: แผงกระชับแบบแท็บ 2 แท็บ (ไม่ต้องไถหน้าจอ) ══
+  // ══ ขวา: แผงกระชับ 3 แท็บ (ใบหน้า / สี / ลวดลาย) ══
   const panel = el('div', 'custom-panel');
-
   const tabs = el('div', 'custom-tabs');
-  const tabFace = el('button', 'custom-tab sel', '😀 ใบหน้า & พรีเซ็ต');
-  const tabStyle = el('button', 'custom-tab', '🎨 สี & ลวดลาย');
-  tabFace.type = 'button'; tabStyle.type = 'button';
-  tabs.append(tabFace, tabStyle);
+  const tabDefs = [
+    ['face', '😀 ใบหน้า'],
+    ['color', '🎨 สี'],
+    ['pattern', '🩹 ลวดลาย'],
+  ];
+  const tabBtns = {};
+  for (const [key, label] of tabDefs) {
+    const tb = el('button', 'custom-tab', label);
+    tb.type = 'button';
+    tb.addEventListener('click', () => setTab(key));
+    tabBtns[key] = tb;
+    tabs.appendChild(tb);
+  }
   panel.appendChild(tabs);
 
   const body = el('div', 'custom-tab-body');
   const facePane = el('div', 'custom-pane');
-  const stylePane = el('div', 'custom-pane');
-  stylePane.hidden = true;
-  body.append(facePane, stylePane);
+  const colorPane = el('div', 'custom-pane');
+  const patternPane = el('div', 'custom-pane');
+  patternPane.hidden = true;
+  colorPane.hidden = true;
+  body.append(facePane, colorPane, patternPane);
   panel.appendChild(body);
 
   const setTab = (which) => {
-    const face = which === 'face';
-    tabFace.classList.toggle('sel', face);
-    tabStyle.classList.toggle('sel', !face);
-    facePane.hidden = !face;
-    stylePane.hidden = face;
+    for (const [key] of tabDefs) {
+      tabBtns[key].classList.toggle('sel', key === which);
+      ({ face: facePane, color: colorPane, pattern: patternPane })[key].hidden = key !== which;
+    }
   };
-  tabFace.addEventListener('click', () => setTab('face'));
-  tabStyle.addEventListener('click', () => setTab('style'));
+  setTab('face');
 
   const cpLabel = (txt, small = '') => {
     const row = el('div', 'cp-label');
@@ -192,98 +198,121 @@ export function customizeScreen({ draft, onChange, onRandomize, onSpin, onEmote,
     return row;
   };
 
-  // ── แท็บ 1: พรีเซ็ต + หน้าอีโมจิ (5 คอลัมน์ ใหญ่ขึ้น) ──
+  // ── แท็บ 1: พรีเซ็ต + หน้าอีโมจิ (5 คอลัมน์) ──
   facePane.appendChild(cpLabel('✨ เริ่มจากตัวอย่าง'));
   const presRow = el('div', 'preset-row');
-  for (const [, p] of Object.entries(PRESETS)) {
-    const chip = el('button', 'chip' + (p.emoji === draft.emoji && p.color === draft.color && p.pattern === draft.pattern ? ' sel' : ''));
-    chip.type = 'button';
-    chip.style.setProperty('--c', p.color);
-    chip.appendChild(emojiImg(p.emoji, { color: p.faceTint || '#3b82f6', size: 22 }));
-    chip.appendChild(el('span', null, p.name));
-    chip.addEventListener('click', () => onChange({ ...p }));
-    presRow.appendChild(chip);
-  }
   facePane.appendChild(presRow);
 
   facePane.appendChild(cpLabel('😀 หน้าอีโมจิ', EMOJI_CHOICES.length + ' แบบ'));
   const emojiWrap = el('div', 'emoji-grid');
-  const renderEmojiGrid = (tint) => {
-    emojiWrap.replaceChildren();
-    for (const em of EMOJI_CHOICES) {
-      const bb = el('button', 'emoji-btn' + (em === draft.emoji ? ' sel' : ''));
-      bb.type = 'button';
-      bb.appendChild(emojiImg(em, { color: tint === '#ffffff' ? draft.color : tint, size: 36 }));
-      bb.addEventListener('click', () => {
-        emojiWrap.querySelectorAll('.sel').forEach((e) => e.classList.remove('sel'));
-        bb.classList.add('sel');
-        onChange({ emoji: em });
-      });
-      emojiWrap.appendChild(bb);
-    }
-  };
-  renderEmojiGrid(draft.faceTint);
   facePane.appendChild(emojiWrap);
 
-  // ── แท็บ 2: สีเส้นหน้า + สีลำตัว (วงกลม แถวละ 6) + ลายลำตัว ──
-  stylePane.appendChild(cpLabel('🎨 สีเส้นหน้า (หน้าจอ Visor)', FACE_TINTS.length + ' สี'));
+  // ── แท็บ 2: สีเส้นหน้า + สีลำตัว (วงกลม แถวละ 6) ──
+  colorPane.appendChild(cpLabel('🎨 สีเส้นหน้า (หน้าจอ Visor)', FACE_TINTS.length + ' สี'));
   const tintWrap = el('div', 'swatch-grid');
+  const tintBtns = [];
   for (const c of FACE_TINTS) {
-    const bb = el('button', 'swatch' + (c === draft.faceTint ? ' sel' : ''));
+    const bb = el('button', 'swatch');
     bb.type = 'button';
     bb.style.background = c;
     bb.title = c;
-    bb.addEventListener('click', () => {
-      tintWrap.querySelectorAll('.sel').forEach((e) => e.classList.remove('sel'));
-      bb.classList.add('sel');
-      onChange({ faceTint: c });
-      renderEmojiGrid(c);
-    });
+    bb.addEventListener('click', () => apply({ faceTint: c }));
+    tintBtns.push({ c, bb });
     tintWrap.appendChild(bb);
   }
-  stylePane.appendChild(tintWrap);
+  colorPane.appendChild(tintWrap);
 
-  stylePane.appendChild(cpLabel('🧸 สีลำตัว', COLOR_CHOICES.length + ' สี'));
+  colorPane.appendChild(cpLabel('🧸 สีลำตัว', COLOR_CHOICES.length + ' สี'));
   const colorWrap = el('div', 'swatch-grid');
+  const colorBtns = [];
   for (const c of COLOR_CHOICES) {
-    const bb = el('button', 'swatch' + (c === draft.color ? ' sel' : ''));
+    const bb = el('button', 'swatch');
     bb.type = 'button';
     bb.style.background = c;
     bb.title = c;
-    bb.addEventListener('click', () => {
-      colorWrap.querySelectorAll('.sel').forEach((e) => e.classList.remove('sel'));
-      bb.classList.add('sel');
-      onChange({ color: c });
-    });
+    bb.addEventListener('click', () => apply({ color: c }));
+    colorBtns.push({ c, bb });
     colorWrap.appendChild(bb);
   }
-  stylePane.appendChild(colorWrap);
+  colorPane.appendChild(colorWrap);
 
-  stylePane.appendChild(cpLabel('🩹 ลายลำตัว'));
-  const patRow = el('div', 'pattern-row');
-  for (const p of PATTERNS) {
-    const bb = el('button', 'pattern-btn' + (p.id === draft.pattern ? ' sel' : ''));
-    bb.type = 'button';
-    bb.appendChild(el('span', null, p.icon));
-    bb.appendChild(el('span', null, p.label));
-    bb.addEventListener('click', () => {
-      patRow.querySelectorAll('.sel').forEach((e) => e.classList.remove('sel'));
-      bb.classList.add('sel');
-      onChange({ pattern: p.id });
-    });
-    patRow.appendChild(bb);
-  }
-  stylePane.appendChild(patRow);
+  // ── แท็บ 3: ลายผิว 26 แบบ (ภาพตัวอย่างใช้สีตัวจริง) ──
+  patternPane.appendChild(cpLabel('🩹 ลายผิว', PATTERNS.length + ' แบบ · แตะเพื่อเลือก'));
+  const patGrid = el('div', 'pattern-grid');
+  patternPane.appendChild(patGrid);
 
   // ── ปุ่มยืนยันสีเขียวมินต์ + เครื่องหมายถูก ──
   const actions = el('div', 'actions');
-  const ok = el('button', 'primary big confirm-btn', '✓ ' + doneLabel.replace(/^✅s*/, ''));
+  const ok = el('button', 'primary big confirm-btn', '✓ ' + doneLabel.replace(/^✅\s*/, ''));
   ok.type = 'button';
-  ok.disabled = !draft.name;
   ok.addEventListener('click', onDone);
   actions.appendChild(ok);
   panel.appendChild(actions);
 
+  // ── refresh: อัปเดตทุกส่วนจาก cur (ไม่สร้าง input ใหม่ → ช่องชื่อไม่เสียโฟกัส) ──
+  function renderPresets() {
+    presRow.replaceChildren();
+    for (const [, p] of Object.entries(PRESETS)) {
+      const chip = el('button', 'chip' + (p.emoji === cur.emoji && p.color === cur.color && p.pattern === cur.pattern ? ' sel' : ''));
+      chip.type = 'button';
+      chip.style.setProperty('--c', p.color);
+      chip.appendChild(emojiImg(p.emoji, { color: p.faceTint || '#3b82f6', size: 22 }));
+      chip.appendChild(el('span', null, p.name));
+      chip.addEventListener('click', () => apply({ ...p }));
+      presRow.appendChild(chip);
+    }
+  }
+  function renderEmoji() {
+    emojiWrap.replaceChildren();
+    const tint = cur.faceTint === '#ffffff' ? cur.color : cur.faceTint;
+    for (const em of EMOJI_CHOICES) {
+      const bb = el('button', 'emoji-btn' + (em === cur.emoji ? ' sel' : ''));
+      bb.type = 'button';
+      bb.appendChild(emojiImg(em, { color: tint, size: 40 }));
+      bb.addEventListener('click', () => apply({ emoji: em }));
+      emojiWrap.appendChild(bb);
+    }
+  }
+  function renderSwatches() {
+    for (const { c, bb } of tintBtns) bb.classList.toggle('sel', c === cur.faceTint);
+    for (const { c, bb } of colorBtns) bb.classList.toggle('sel', c === cur.color);
+  }
+  function renderPatterns() {
+    patGrid.replaceChildren();
+    for (const p of PATTERNS) {
+      const bb = el('button', 'pattern-tile' + (p.id === cur.pattern ? ' sel' : ''));
+      bb.type = 'button';
+      bb.title = p.label;
+      const img = document.createElement('img');
+      img.alt = p.label;
+      img.width = 80; img.height = 80;
+      img.src = skinPatternDataURL(p.id, cur.color, 96);
+      bb.appendChild(img);
+      bb.appendChild(el('span', 'pt-label', p.label));
+      bb.addEventListener('click', () => apply({ pattern: p.id }));
+      patGrid.appendChild(bb);
+    }
+  }
+  function refresh() {
+    renderPresets();
+    renderSwatches();
+    renderEmoji();
+    renderPatterns();
+    ok.disabled = !cur.name;
+  }
+  function apply(patch) {
+    cur = { ...cur, ...patch };
+    onChange(patch);
+    refresh();
+  }
+
+  nameInput.addEventListener('input', () => {
+    cur.name = nameInput.value.trim().slice(0, 12);
+    onChange({ name: cur.name });
+    ok.disabled = !cur.name;
+  });
+
+  refresh();
   wrap.appendChild(panel);
   root.appendChild(wrap);
   return root;
