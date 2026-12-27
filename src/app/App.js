@@ -991,18 +991,86 @@ function leaveCustomize() {
 // ── lobby ──
 // ── Scene transition เข้าลอบบี้: คลื่นซัดกวาดจอ → swap ฉากกลางคลื่น → กล้องบินลงหาด → neon power-up → panel slide-in ──
 const REDUCED_MOTION = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-const lobbyIntro = { active: false, swapped: false, t: 0, ft: 0, fromPhase: null, runRender: null, fz: 0.36, fzZ: 2.6, dur: 1.0, swapT: 0.30 };
-let wipeEl = null;
-function ensureWipe() {
-  if (wipeEl) return wipeEl;
-  wipeEl = document.createElement('div');
-  wipeEl.className = 'scene-wipe';
-  wipeEl.innerHTML = '<div class="sw"></div>';
-  document.body.appendChild(wipeEl);
-  return wipeEl;
+// ── Geometric diagonal bars wipe: แท่งยาวเอียง 5 แท่ง 5 สี ขนาดไม่เท่ากัน วิ่งไถลทแยงทีละแท่ง ──
+// dir +1 = เข้าหน้า lobby (ไถลลง-ขวา ↘) · dir −1 = กลับหน้า home (ย้อนด้าน: ไถลขึ้น-ซ้าย ↖)
+const GEO_SPEC = [
+  { w: 320, l: 2000, c: '#FFD600' },
+  { w: 420, l: 1750, c: '#FF5A5F' },
+  { w: 300, l: 2280, c: '#00E0A4' },
+  { w: 390, l: 1880, c: '#17A8D8' },
+  { w: 350, l: 2400, c: '#7C3AED' },
+];
+const GEO = (() => {
+  const nb = GEO_SPEC.length, overlap = 10, rad = 28 * Math.PI / 180;
+  const totalW = GEO_SPEC.reduce((a, b) => a + b.w, 0) - (nb - 1) * overlap;
+  const bars = []; let acc = -totalW / 2;
+  for (let k = 0; k < nb; k++) {
+    const c = GEO_SPEC[k];
+    bars.push({ k, w: c.w, l: c.l, c: c.c, s: acc + c.w / 2, M0: c.l / 2 + 760, el: null });
+    acc += c.w - overlap;
+  }
+  const g = { nb, deg: 28, UX: Math.sin(rad), UY: Math.cos(rad), NX: Math.cos(rad), NY: -Math.sin(rad), bars,
+    tin: 0.30, inStag: 0.028, hold: 0.05, outStag: 0.06, tout: 0.36, swap: 0.42 };
+  g.exitStart = g.tin + (nb - 1) * g.inStag + g.hold;      // เริ่มไถลออกของแท่งคิวแรก
+  g.total = g.exitStart + (nb - 1) * g.outStag + g.tout;  // ~1.06 วิ
+  return g;
+})();
+let geoEl = null;
+function ensureGeo() {
+  if (geoEl) return geoEl;
+  geoEl = document.createElement('div');
+  geoEl.className = 'geo-wipe';
+  for (const b of GEO.bars) {
+    const d = document.createElement('div');
+    d.className = 'gbar';
+    d.style.width = b.w + 'px';
+    d.style.height = b.l + 'px';
+    d.style.marginLeft = (-b.w / 2) + 'px';
+    d.style.marginTop = (-b.l / 2) + 'px';
+    d.style.background = b.c;
+    d.style.setProperty('--c', b.c);
+    d.style.zIndex = b.k + 1;
+    geoEl.appendChild(d);
+    b.el = d;
+  }
+  document.body.appendChild(geoEl);
+  return geoEl;
 }
+const easeOutCubic = (u) => 1 - Math.pow(1 - u, 3);
+function geoOffset(t, b, dir) {
+  const ord = dir > 0 ? b.k : (GEO.nb - 1 - b.k);   // ลำดับเหลื่อม: dir −1 กลับด้าน
+  const dIn = ord * GEO.inStag, dOut = ord * GEO.outStag, M0 = b.M0;
+  if (dir > 0) {
+    if (t < dIn) return -M0;
+    if (t < dIn + GEO.tin) return -M0 * (1 - easeOutCubic((t - dIn) / GEO.tin));
+    if (t < GEO.exitStart + dOut) return 0;
+    const u = (t - GEO.exitStart - dOut) / GEO.tout;
+    return u >= 1 ? M0 : M0 * easeInOutCubic(u);
+  }
+  if (t < dIn) return M0;
+  if (t < dIn + GEO.tin) return M0 * (1 - easeOutCubic((t - dIn) / GEO.tin));
+  if (t < GEO.exitStart + dOut) return 0;
+  const u = (t - GEO.exitStart - dOut) / GEO.tout;
+  return u >= 1 ? -M0 : -M0 * easeInOutCubic(u);
+}
+function renderGeo(t, dir) {
+  if (!geoEl) return;
+  if (t <= 0 || t >= GEO.total) { geoEl.classList.remove('on'); return; }
+  geoEl.classList.add('on');
+  const cx = window.innerWidth / 2, cy = window.innerHeight / 2;
+  // จอแคบ (มือถือ) ย่อสัดส่วนแท่งให้เห็นหลายแท่งเหมือนกัน ไม่ใช่แถบยักษ์ 2 สี
+  const sc = Math.min(1, Math.max(0.46, window.innerWidth / 1440));
+  for (const b of GEO.bars) {
+    const m = geoOffset(t, b, dir);
+    const x = cx + b.s * sc * GEO.NX + m * GEO.UX - cx;
+    const y = cy + b.s * sc * GEO.NY + m * GEO.UY - cy;
+    b.el.style.transform = 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px) rotate(-' + GEO.deg + 'deg) scale(' + sc.toFixed(3) + ')';
+  }
+}
+function hideGeo() { if (geoEl) geoEl.classList.remove('on'); }
+const lobbyIntro = { active: false, swapped: false, t: 0, ft: 0, fromPhase: null, runRender: null, fz: 0.36, fzZ: 2.6, dur: 1.0, swapT: GEO.swap };
 // ── กลับหน้า home: คลื่นย้อนกลับ (ลงมาจากบน) → swap กลางคลื่น → กล้องบูธถอยสูงแล้วเลื่อนเข้าจุดปกติ + เมนู home slide-in ──
-const homeIntro = { active: false, swapped: false, revealed: false, t: 0, runRender: null, swapT: 0.45, revealT: 0.66, endT: 1.18 };
+const homeIntro = { active: false, swapped: false, revealed: false, t: 0, runRender: null, swapT: GEO.swap, revealT: 0.72, endT: GEO.total };
 function beginHomeTransition(runRender) {
   if (homeIntro.active) return;        // กันซ้ำระหว่าง intro
   if (REDUCED_MOTION) { runRender(); return; }
@@ -1010,10 +1078,8 @@ function beginHomeTransition(runRender) {
   homeIntro.swapped = false; homeIntro.revealed = false;
   homeIntro.t = 0; homeIntro.runRender = runRender;
   document.body.classList.add('intro-home');
-  const w = ensureWipe();
-  w.classList.remove('run'); w.classList.remove('down');
-  void w.offsetWidth;
-  w.classList.add('run', 'down');
+  ensureGeo();
+  renderGeo(0.001, -1);
   sfx.leave();
   window.addEventListener('pointerdown', skipSceneIntro, true);
   window.addEventListener('keydown', skipSceneIntro, true);
@@ -1021,7 +1087,7 @@ function beginHomeTransition(runRender) {
 function finishHomeIntro() {
   if (!homeIntro.active) return;
   homeIntro.active = false; homeIntro.runRender = null;
-  if (wipeEl) { wipeEl.classList.remove('run'); wipeEl.classList.remove('down'); }
+  hideGeo();
   if (!homeIntro.revealed) document.body.classList.remove('intro-home');
   window.removeEventListener('pointerdown', skipSceneIntro, true);
   window.removeEventListener('keydown', skipSceneIntro, true);
@@ -1049,6 +1115,8 @@ function swapHomeIntro() {
 function skipHomeIntro() {
   if (!homeIntro.active) return;
   if (!homeIntro.swapped) swapHomeIntro();
+  homeIntro.t = GEO.total;
+  hideGeo();
   if (!homeIntro.revealed) { homeIntro.revealed = true; document.body.classList.remove('intro-home'); }
   boothAnim = null; applyBoothPose(homeBoothPose());   // กระโดดจบ tween
   finishHomeIntro();
@@ -1060,8 +1128,9 @@ function skipSceneIntro() {
 function updateHomeIntro(dt) {
   if (!homeIntro.active) return;
   homeIntro.t += dt;
+  renderGeo(homeIntro.t, -1);
   if (!homeIntro.swapped) {
-    if (homeIntro.t >= homeIntro.swapT) swapHomeIntro();   // สลับกลางคลื่น
+    if (homeIntro.t >= homeIntro.swapT) swapHomeIntro();   // สลับตอนแท่งปิดเต็มจอ
     return;
   }
   if (!homeIntro.revealed && homeIntro.t >= homeIntro.revealT) {
@@ -1079,10 +1148,8 @@ function beginLobbyTransition(runRender) {
   lobbyIntro.fromPhase = phase;
   lobbyIntro.runRender = runRender;
   document.body.classList.add('intro-lobby');
-  const w = ensureWipe();
-  w.classList.remove('run');
-  void w.offsetWidth;                 // เริ่ม animation คลื่นใหม่เสมอ
-  w.classList.add('run');
+  ensureGeo();
+  renderGeo(0.001, 1);
   sfx.join();
   window.addEventListener('pointerdown', skipSceneIntro, true);
   window.addEventListener('keydown', skipSceneIntro, true);
@@ -1091,7 +1158,7 @@ function finishLobbyIntro() {
   if (!lobbyIntro.active) return;
   lobbyIntro.active = false;
   lobbyIntro.runRender = null;
-  if (wipeEl) wipeEl.classList.remove('run');
+  hideGeo();
   document.body.classList.remove('intro-lobby');
   window.removeEventListener('pointerdown', skipSceneIntro, true);
   window.removeEventListener('keydown', skipSceneIntro, true);
@@ -1112,12 +1179,14 @@ function skipLobbyIntro() {
   if (!lobbyIntro.active) return;
   if (!lobbyIntro.swapped) swapLobbyIntro();
   lobbyIntro.ft = lobbyIntro.dur;     // จบ fly ทันที → ค่ากล้อง/energy ตรงรอบสุดท้าย
+  lobbyIntro.t = GEO.total;
   finishLobbyIntro();
 }
 function updateLobbyIntro(dt) {
   if (!lobbyIntro.active) return;
+  lobbyIntro.t += dt;
+  renderGeo(lobbyIntro.t, 1);
   if (!lobbyIntro.swapped) {
-    lobbyIntro.t += dt;
     if (lobbyIntro.t >= lobbyIntro.swapT) swapLobbyIntro();
     return;
   }
@@ -3137,8 +3206,8 @@ window.__gameDebug = {
   },
   get previewX() { return previewChar ? previewChar.position.x : null; },
   get boothAnim() { return !!boothAnim; },
-  introState: () => ({ active: lobbyIntro.active, swapped: lobbyIntro.swapped, ft: +lobbyIntro.ft.toFixed(2), zoom: +CAM.zoom.toFixed(3), camY: +perspCam.position.y.toFixed(2), bodyCls: document.body.className }),
-  homeState: () => ({ active: homeIntro.active, swapped: homeIntro.swapped, revealed: homeIntro.revealed, t: +homeIntro.t.toFixed(2), phase, wipe: wipeEl ? wipeEl.className : 'none', home: !!document.querySelector('.home-panel') }),
+  introState: () => ({ active: lobbyIntro.active, swapped: lobbyIntro.swapped, t: +lobbyIntro.t.toFixed(2), ft: +lobbyIntro.ft.toFixed(2), zoom: +CAM.zoom.toFixed(3), camY: +perspCam.position.y.toFixed(2), geo: geoEl ? geoEl.className : '', bodyCls: document.body.className }),
+  homeState: () => ({ active: homeIntro.active, swapped: homeIntro.swapped, revealed: homeIntro.revealed, t: +homeIntro.t.toFixed(2), phase, geo: geoEl ? geoEl.className : 'none', home: !!document.querySelector('.home-panel') }),
   get lobbyView() { return { pan: +lobbyView.pan.toFixed(3), panT: +lobbyView.panT.toFixed(3), tilt: +lobbyView.tilt.toFixed(3), tiltT: +lobbyView.tiltT.toFixed(3), cam: perspCam.position.toArray().map(n => +n.toFixed(2)) }; },
   get boothView() { return { pan: +boothView.pan.toFixed(3), panT: +boothView.panT.toFixed(3), tilt: +boothView.tilt.toFixed(3), tiltT: +boothView.tiltT.toFixed(3), zoomMul: +boothView.zoomMul.toFixed(3) }; },
   get previewTransform() { return previewChar ? { x: +previewChar.position.x.toFixed(3), ry: +previewChar.rotation.y.toFixed(3), celebrate: !!previewChar.userData.celebrate } : null; },
