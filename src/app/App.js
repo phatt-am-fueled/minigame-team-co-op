@@ -76,7 +76,7 @@ const CAM_OFFSET_Y = 11.40, CAM_OFFSET_Z = 17.30;   // ก้ม 27.5° จา�
 const CAM = {
   target: new THREE.Vector3(0, 0, 0),
   offset: new THREE.Vector3(0, CAM_OFFSET_Y, CAM_OFFSET_Z),
-  zoom: 0.36,  // อ่าวเสี้ยว: ลาน READY ไม้ฝั่งซ้าย + ท่าเรือ/เรือสปีดโบ๊ทกลาง + ปาล์ม/พร็อพขวา + ทะเล/เกาะ/ประภาคารติดขอบฟ้า
+  zoom: 0.375,  // อ่าวเสี้ยว: ลาน READY ไม้ฝั่งซ้าย + ท่าเรือ/เรือสปีดโบ๊ทกลาง + ปาล์ม/พร็อพขวา + ทะเล/เกาะ/ประภาคารติดขอบฟ้า
 };
 renderer.domElement.addEventListener('wheel', (e) => {
   if (phase !== 'lobby') return;
@@ -995,7 +995,7 @@ function syncLobbyMobileZoom(force = false) {
   if (!force && lastLobbyMobile === mob) return;
   lastLobbyMobile = mob;
   if (phase !== 'lobby') return;
-  CAM.zoom = mob ? 0.8 : 0.345;
+  CAM.zoom = mob ? 0.84 : 0.36;
   CAM.target.set(0, 0, mob ? 2.6 : 2.6);
   resetLobbyView();
 }

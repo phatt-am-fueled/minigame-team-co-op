@@ -1538,17 +1538,17 @@ function beachSandTexture(W, D) {
   const x = c.getContext('2d');
   // ฐานทรายไล่เฉด (สว่างกลางหาด → เข้มริมทะเล)
   const g = x.createLinearGradient(0, 0, 0, H);
-  g.addColorStop(0, '#ecc073');
-  g.addColorStop(0.14, '#f6d48e');
-  g.addColorStop(0.6, '#fadc9d');
-  g.addColorStop(1, '#eec67b');
+  g.addColorStop(0, '#f6e0ad');
+  g.addColorStop(0.14, '#fdeec4');
+  g.addColorStop(0.6, '#fef3d2');
+  g.addColorStop(1, '#f9e4b0');
   x.fillStyle = g;
   x.fillRect(0, 0, S, H);
   // ริ้วทราย/ลอนคลื่นลม (ชัดขึ้นให้พื้นดูมีผิว ไม่เรียบเหมือนพลาสติก)
   for (let i = 0; i < 34; i++) {
     const y0 = (i / 34) * H + Math.sin(i * 1.7) * 10;
     const bright = i % 2 === 0;
-    x.strokeStyle = bright ? 'rgba(255,247,222,0.46)' : 'rgba(184,126,52,0.26)';
+    x.strokeStyle = bright ? 'rgba(255,255,255,0.44)' : 'rgba(217,168,96,0.18)';
     x.lineWidth = 7 + (i % 3) * 3.5;
     x.beginPath();
     for (let px = 0; px <= S; px += 14) {
@@ -1561,7 +1561,7 @@ function beachSandTexture(W, D) {
   for (let i = 0; i < 46; i++) {
     const sx0 = (i * 173.3) % S, sy0 = ((i * 271.9) % (H - 80)) + 40;
     const len = 90 + (i % 5) * 34;
-    x.strokeStyle = i % 2 ? 'rgba(255,246,220,0.3)' : 'rgba(176,120,50,0.2)';
+    x.strokeStyle = i % 2 ? 'rgba(255,255,255,0.32)' : 'rgba(217,168,96,0.14)';
     x.lineWidth = 4 + (i % 3) * 2;
     x.beginPath();
     for (let px = 0; px <= len; px += 10) {
@@ -1573,7 +1573,7 @@ function beachSandTexture(W, D) {
   // เม็ดทราย
   for (let i = 0; i < 3000; i++) {
     const px = Math.random() * S, py = Math.random() * H, rr = 0.8 + Math.random() * 2.2;
-    x.fillStyle = Math.random() < 0.5 ? 'rgba(190,134,60,0.4)' : 'rgba(255,248,225,0.55)';
+    x.fillStyle = Math.random() < 0.5 ? 'rgba(214,168,92,0.3)' : 'rgba(255,255,255,0.5)';
     x.beginPath(); x.arc(px, py, rr, 0, Math.PI * 2); x.fill();
   }
   // เปลือกหอย/จุดน่ารัก
@@ -3078,7 +3078,7 @@ function buildAtollIsland(parent) {
   const sandTex = beachSandTexture(64, 46);
   sandTex.wrapS = sandTex.wrapT = THREE.RepeatWrapping;
   sandTex.repeat.set(1, 1);
-  const sandMat = new THREE.MeshStandardMaterial({ map: sandTex, roughness: 0.84, color: '#ffe4ae' });
+  const sandMat = new THREE.MeshStandardMaterial({ map: sandTex, roughness: 0.84, color: '#fff8e7' });
   const sand = atollLayerMesh(1, 0.0, sandMat, { uvScale: 0.055, receiveShadow: true });
   g.add(sand);
   // เนินทรายขอบเกาะ (depth): ขอบโค้งนุ่มขึ้นมาเล็กน้อยบริเวณด้านหน้า/ข้าง
@@ -3624,35 +3624,35 @@ export function buildLobby(activeMode = MODES[0], initialSettings = null) {
   // 9.2 กลุ่มซ้าย (8–10 นาฬิกา): Tiki Bar + ลังไม้ + กล่องเย็น + ร่มชมพูพาสเทล/เก้าอี้ 2 ตัว/โต๊ะเครื่องดื่ม + ปาล์มคู่ด้านหลัง
   addTikiBar(g, -8.9, 8.25, 0.55);
   addCrateStack(g, -10.85, 8.95, 0.35);
-  addCooler(g, -7.75, 9.35, 0.2, '#9fc3d4');
-  addUmbrella(g, -11.6, 5.85, '#f2b8c6', 1.02);
-  addDeckChair(g, -10.55, 6.55, 0.55, '#f1e3c6');
-  addDeckChair(g, -12.15, 6.85, 0.35, '#a9cbd9');
+  addCooler(g, -7.75, 9.35, 0.2, '#4ec3e8');
+  addUmbrella(g, -11.6, 5.85, '#ff8fae', 1.02);
+  addDeckChair(g, -10.55, 6.55, 0.55, '#ffc46b');
+  addDeckChair(g, -12.15, 6.85, 0.35, '#6ec8ee');
   addDrinkTable(g, -12.35, 5.6, 0.2);
-  addDune(g, -12.8, 3.55, 1.25, 0.3, 1.0, '#f2d49a');
+  addDune(g, -12.8, 3.55, 1.25, 0.3, 1.0, '#f5e3c2');
   addPalm(g, -12.75, 3.5, 1.18, 0.4, 0.04);
   addPalm(g, -11.75, 4.05, 0.78, 0.26, 0.04);
-  addTropicalBush(g, -13.55, 4.35, 0.6, '#f3c7d2');
-  addTropicalBush(g, -10.15, 9.95, 0.5, '#f3d7a4');
+  addTropicalBush(g, -13.55, 4.35, 0.6, '#ff9ec4');
+  addTropicalBush(g, -10.15, 9.95, 0.5, '#ffce74');
 
   // 9.3 กลุ่มขวา (2–4 นาฬิกา): ร้านเซิร์ฟบอร์ดพาสเทล + ปราสาททราย/ผ้าเช็ดตัว/ลูกบอล + เปลญวน/ไลฟ์การ์ด + ปาล์มคู่ด้านหลัง
   addSurfRack(g, 9.15, 8.35, -0.5);
-  addDune(g, 12.25, 3.55, 1.2, 0.3, 0.98, '#f2d49a');
+  addDune(g, 12.25, 3.55, 1.2, 0.3, 0.98, '#f5e3c2');
   addPalm(g, 12.85, 3.3, 1.15, -0.4, 0.04);
   addPalm(g, 11.85, 3.85, 0.78, -0.26, 0.04);
-  addBeachTowel(g, 10.45, 6.25, 0.12, '#a9cfdc', '#fbf3e4');
+  addBeachTowel(g, 10.45, 6.25, 0.12, '#4fc3ea', '#ffe08a');
   addSandcastle(g, 11.4, 7.65, 0.96);
-  addBeachBag(g, 10.25, 7.65, 0.3, '#ecd9b0');
+  addBeachBag(g, 10.25, 7.65, 0.3, '#ffc452');
   addCrab(g, 10.55, 8.5, '#e59a88');
   addBeachBall(g, 10.65, 9.45);
   addHammock(g, 8.7, 0.95, 10.95, 3.85, 1.82);
   addLifeguardTower(g, 8.85, -2.1, -0.32, 0.95);
-  addTropicalBush(g, 13.25, 4.55, 0.58, '#f3d7a4');
-  addTropicalBush(g, 11.45, 9.75, 0.48, '#f3c7d2');
+  addTropicalBush(g, 13.25, 4.55, 0.58, '#ffce74');
+  addTropicalBush(g, 11.45, 9.75, 0.48, '#ff9ec4');
 
   // 9.4 ห่วงยางพาสเทลลอยน้ำข้างกลุ่มขวา (รวมไว้ฝั่งเดียว ไม่กระจายรอบเกาะ)
-  addDonutFloat(g, 13.4, 10.05, '#f4b6a9');
-  addDonutFloat(g, 14.2, 9.15, '#a9d3e0');
+  addDonutFloat(g, 13.4, 10.05, '#ff9a84');
+  addDonutFloat(g, 14.2, 9.15, '#6ecdf0');
 
   // 9.5 ของชิ้นเล็กเฉพาะในกลุ่ม (ไม่กระจายริมเกาะ)
   addStarfish(g, 10.85, 6.05, 0.22, '#e9d2a0', 0.5);
