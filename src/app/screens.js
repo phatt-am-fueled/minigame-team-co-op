@@ -334,7 +334,7 @@ export function customizeScreen({ draft, onChange, onRandomize, onSpin, onEmote,
 }
 
 // ── LOBBY HUD: panel ข้อมูลโหมด 40% ฝั่งขวา (Bold & Vibrant / Neo-Brutalist, desktop) ──
-export function lobbyHud({ players, room, me, myReady = false, teamMode = false, bossMode = false, mode = null, settings = null, hostEditing = false, startPending = false, unsupported = false }) {
+export function lobbyHud({ players, room, me, myReady = false, teamMode = false, bossMode = false, mode = null, settings = null, hostEditing = false, startPending = false, unsupported = false, teamInvalid = false }) {
   const root = el('div', 'lobby-hud');
   root.dataset.variant = mode ? mode.variant : 'normal';
 
@@ -446,7 +446,7 @@ export function lobbyHud({ players, room, me, myReady = false, teamMode = false,
   root._quit = quit;
   root._modeInfo = { heroIco, heroName, subBadge, metaRow, descText, rulesUl, howOl, sig: '' };
   if (mode) refreshLobbyModeInfo(root, mode, settings);
-  refreshLobbyHud(root, { me, players, myReady, teamMode, bossMode, mode, settings, hostEditing, startPending, unsupported });
+  refreshLobbyHud(root, { me, players, myReady, teamMode, bossMode, mode, settings, hostEditing, startPending, unsupported, teamInvalid });
   return root;
 }
 
@@ -544,7 +544,7 @@ export function refreshLobbyModeInfo(hud, mode, settings) {
   });
 }
 
-export function refreshLobbyHud(hud, { me, players, myReady = false, teamMode = false, bossMode = false, mode = null, settings = null, hostEditing = false, startPending = false, unsupported = false }) {
+export function refreshLobbyHud(hud, { me, players, myReady = false, teamMode = false, bossMode = false, mode = null, settings = null, hostEditing = false, startPending = false, unsupported = false, teamInvalid = false }) {
   if (!hud) return;
   if (mode) refreshLobbyModeInfo(hud, mode, settings);
   const team = hud._teamList;
@@ -563,7 +563,7 @@ export function refreshLobbyHud(hud, { me, players, myReady = false, teamMode = 
   // แถวล่าง: ปุ่ม START GAME (โฮสต์) หรือป้ายรอหัวห้อง (ผู้เล่นคนอื่น)
   let msg = '', cls = '';
   if (me.host) {
-    const canStart = !!(myReady && !startPending && !unsupported);
+    const canStart = !!(myReady && !startPending && !unsupported && !teamInvalid);
     if (hud._startBtn) {
       if (hud._startBtn.disabled === canStart) hud._startBtn.disabled = !canStart;
       hud._startBtn.classList.toggle('armed', canStart);
@@ -574,6 +574,7 @@ export function refreshLobbyHud(hud, { me, players, myReady = false, teamMode = 
     }
     if (startPending) { msg = '🚀 กำลังเริ่มเกม… เตรียมตัวให้พร้อม!'; cls = 'ok'; }
     else if (unsupported) { msg = '⚠️ ออนไลน์หลายคน: ตอนนี้เริ่มได้เฉพาะโหมด "พิมพ์เร็ว · ปกติ"'; cls = 'warn'; }
+    else if (teamInvalid) { msg = '🤝 โหมด Team Fight ต้องมีผู้เล่นพร้อมอย่างน้อย 2 คน และครบทั้ง 2 ทีม (แดง–น้ำเงิน) ก่อนเริ่ม'; cls = 'warn'; }
     else if (!myReady) { msg = '👣 เดินเข้าโซน READY บนลานไม้ก่อน จึงจะกดเริ่มเกมได้'; cls = ''; }
     else { msg = '✓ พร้อมแล้ว! กด START GAME ได้เลย — ทุกคนจะเห็นหน้าจอโหลด 4 วิ'; cls = 'ok'; }
   } else if (hostEditing) {

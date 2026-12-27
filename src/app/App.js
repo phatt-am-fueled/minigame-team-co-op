@@ -1307,6 +1307,7 @@ function lobbyHudArgs() {
     hostEditing: netHostEditing,
     startPending: st.pending,
     unsupported: st.unsupported,
+    teamInvalid: st.teamInvalid,
   };
 }
 
@@ -1856,7 +1857,7 @@ function renderModePanel() {
   }
   const noteTxt = md.variant === 'normal' ? '⏱️ ปกติ 1 นาที — ต่างคนต่างพิมพ์'
     : md.variant === 'attack' ? '⚔️ Deadmatch — ทุกคนสู้กันเอง HP = เวลา'
-    : md.variant === 'team' ? '🤝 Team Fight — แดง vs น้ำเงิน (ตั้งทีมด้านบนได้)'
+    : md.variant === 'team' ? '🤝 Team Fight — แดง vs น้ำเงิน (ตั้งทีมด้านบนได้ · ต้องมีผู้เล่นพร้อม ≥ 2 คน ครบทั้ง 2 ทีม)'
     : '👹 Fight Boss — ซ้ายหลบ (คนเยอะ HP กลางเยอะ) • ขวาทำภารกิจลด HP บอส';
   html += '<div class="mp-note">' + escHtml(noteTxt) + '</div>';
   html += '<button type="button" class="mp-close" data-act="close">ปิด</button>';
@@ -2007,11 +2008,20 @@ function lobbyStartState() {
   const others = players.filter((p) => p.id !== 'you').length;
   const variant = modeDef().variant;
   const unsupported = online && others > 0 && variant !== 'normal';
+  // โหมด Team Fight: ต้องมีผู้เล่นพร้อม ≥ 2 คน และต้องมีครบทั้ง 2 ทีม (แดง/น้ำเงิน) — คนเดียวหรือทีมเดียวเริ่มไม่ได้
+  let teamInvalid = false;
+  if (variant === 'team') {
+    const rp = players.filter((p) => p.ready);
+    const hasA = rp.some((p) => p.team !== 'B');
+    const hasB = rp.some((p) => p.team === 'B');
+    teamInvalid = rp.length < 2 || !hasA || !hasB;
+  }
   return {
     myReady,
     unsupported,
+    teamInvalid,
     pending: !!(netStartPending || lobbyStart),
-    canStart: !!(me.host && myReady && !netStartPending && !lobbyStart && !unsupported),
+    canStart: !!(me.host && myReady && !netStartPending && !lobbyStart && !unsupported && !teamInvalid),
   };
 }
 
@@ -2118,6 +2128,11 @@ function requestStart() {
   const st = lobbyStartState();
   if (st.unsupported) {
     toast('⚠️ ห้องออนไลน์หลายคน: ตอนนี้รองรับเฉพาะโหมด "พิมพ์เร็ว · ปกติ" (โหมดอื่นกำลังทำ)', 2400);
+    return;
+  }
+  if (st.teamInvalid) {
+    const rp = players.filter((p) => p.ready);
+    toast('🤝 โหมด Team Fight: ต้องมีผู้เล่นพร้อมอย่างน้อย 2 คน และอยู่ครบทั้ง 2 ทีม (' + (rp.some((p) => p.team !== 'B') ? '' : 'ขาดทีมแดง ') + (rp.some((p) => p.team === 'B') ? '' : 'ขาดทีมน้ำเงิน') + ')', 2600);
     return;
   }
   if (!st.myReady) {
@@ -3229,6 +3244,7 @@ window.__gameDebug = {
   forceStart: () => beginGame({ instant: true }),
   start: () => requestStart(),
   get lobbyStart() { return lobbyStart ? { remain: Math.round(lobbyStart.startAt - Date.now()) } : null; },
+  get startState() { return lobbyStartState(); },
   setReady: (v) => { const mp = players[0]; if (!mp) return; mp.ready = !!v; me.ready = !!v; drawLobbyHud(); },
   toggleModePanel: () => toggleModePanel(),
   finish: () => {
