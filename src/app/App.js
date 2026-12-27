@@ -44,6 +44,8 @@ renderer.toneMappingExposure = 1.12;
 renderer.autoClear = false;   // Fight Boss แบ่งจอ 2 วิว: เคลียร์เองครั้งเดียวแล้วเรนเดอร์ 2 กล้อง
 
 const FRUST = 7;
+// มือถือแนวตั้ง (P0 responsive): จอ ≤820px และสูงกว่ากว้าง — ใช้เลย์เอาต์ "เวทีบน + แผงล่าง"
+function isMobilePortrait() { return window.innerWidth <= 820 && window.innerHeight > window.innerWidth; }
 // booth/home = กล้อง ortho เดิม | lobby/game = กล้อง perspective จริง (ได้มิติDepth ไม่แบนเหมือนภาพนิ่ง)
 const orthoCam = new THREE.OrthographicCamera(-FRUST, FRUST, FRUST, -FRUST, 0.1, 100);
 const perspCam = new THREE.PerspectiveCamera(40, 1, 0.1, 300);
@@ -104,8 +106,11 @@ function resetBoothView() {
   boothView.pointers.clear();
   boothView.pinchDist = 0;
 }
-function boothPanLimit() { return phase === 'customize' ? 1.05 : 2.2; }
-const BOOTH_TILT_MAX = 0.11;
+function boothPanLimit() {
+  if (phase === 'customize' && isMobilePortrait()) return 0.35;
+  return phase === 'customize' ? 1.05 : 2.2;
+}
+function boothTiltMax() { return phase === 'customize' && isMobilePortrait() ? 0.055 : 0.11; }
 function boothBaseZoom() { return (phase === 'customize' ? customBoothPose() : homeBoothPose()).zoom; }
 
 // ใส่ค่า pan/tilt/zoom ของผู้เล่นทับ base pose (ทิศกล้องคงเดิม — pan = เลื่อนขนาน, tilt = ก้มเงยรอบแกนนอน)
@@ -168,13 +173,15 @@ renderer.domElement.addEventListener('pointermove', (e) => {
   if (e.pointerType === 'mouse' && e.buttons === 0) return;
   if (isLobby) {
     // 1:1 กับผิวทราย: ลากขวา = กล้องเลื่อนซ้าย (ฉากตามมือ), ลากขึ้น/ลง = ก้มเงยเล็กน้อย
-    const wpp = (2 * Math.tan((19 * Math.PI) / 180) * 19.5 / Math.max(0.12, CAM.zoom)) / Math.max(1, window.innerHeight);
+    const chPx = renderer.domElement.clientHeight || window.innerHeight;
+    const wpp = (2 * Math.tan((19 * Math.PI) / 180) * 19.5 / Math.max(0.12, CAM.zoom)) / Math.max(1, chPx);
     lobbyView.panT = clampNum(lobbyView.panT - dx * wpp, -LOBBY_PAN_MAX, LOBBY_PAN_MAX);
     lobbyView.tiltT = clampNum(lobbyView.tiltT + dy * 0.0022, -LOBBY_TILT_MAX, LOBBY_TILT_MAX);
   } else {
-    const pxW = (window.innerHeight * boothBaseZoom() * boothView.zoomMul) / (2 * FRUST);
+    const chPx = renderer.domElement.clientHeight || window.innerHeight;
+    const pxW = (chPx * boothBaseZoom() * boothView.zoomMul) / (2 * FRUST);
     boothView.panT = clampNum(boothView.panT - dx / Math.max(1, pxW), -boothPanLimit(), boothPanLimit());
-    boothView.tiltT = clampNum(boothView.tiltT + dy * 0.0024, -BOOTH_TILT_MAX, BOOTH_TILT_MAX);
+    boothView.tiltT = clampNum(boothView.tiltT + dy * 0.0024, -boothTiltMax(), boothTiltMax());
   }
 });
 const dragPointerEnd = (e) => {
@@ -202,7 +209,8 @@ function lobbyCamX() { return 0; }
 function clampCamTarget() {
   CAM.target.x = 0;
   // ล็อกแนว z ให้ทะเล/ประภาคารยังอยู่ในเฟรม และไม่เลื่อนหลุดไปไกลตอนผู้เล่นเดินสุดขอบหาด
-  CAM.target.z = Math.max(-0.4, Math.min(2.6, CAM.target.z));   // เพดาน 2.6: ตอนอยู่แถว spawn เฟรมสมดุลพอดี (ไม่เหลือทรายว่างด้านล่างเยอะ)
+  const maxZ = isMobilePortrait() ? 4.1 : 2.6;
+  CAM.target.z = Math.max(-0.4, Math.min(maxZ, CAM.target.z));   // เพดาน 2.6: ตอนอยู่แถว spawn เฟรมสมดุลพอดี (ไม่เหลือทรายว่างด้านล่างเยอะ)
 }
 
 // กล้องติดตามตัวละครอย่างเดียว (ไม่มี pan) — คล่องสมูท
@@ -416,6 +424,13 @@ function homeBoothPose() {
 
 function customBoothPose() {
   const vw = window.innerWidth, vh = window.innerHeight;
+  if (isMobilePortrait()) {
+    // มือถือแนวตั้ง: เวทีอยู่ด้านบน ~38% จอ — โมเดลอยู่กลางเวที เต็มตา
+    const zoom = 2.6;
+    const halfH = FRUST / zoom;
+    const targetY = 0.5 * halfH;                 // เท้าอยู่ ~75% ของความสูงเวที
+    return { camPos: new THREE.Vector3(0, 2.55, 6.4), target: new THREE.Vector3(0, targetY, 0), zoom, previewX: 0, rotY: 0 };
+  }
   const zoom = (0.48 * 2 * FRUST) / 3.2;        // ตัวละครสูง ~48% ของความสูงจอ
   const panelW = Math.min(560, (vw <= 1366 ? 0.47 : 0.46) * vw);
   const padX = 0.022 * vw;
@@ -483,11 +498,12 @@ function updateBoothTween(dt) {
 function updateCustomizeAnchors() {
   const rootEl = document.querySelector('.screen.custom');
   if (!rootEl || !previewChar) return;
-  const vw = window.innerWidth, vh = window.innerHeight;
+  const cw = renderer.domElement.clientWidth || window.innerWidth;
+  const ch = renderer.domElement.clientHeight || window.innerHeight;
   const px = previewChar.position.x, pz = previewChar.position.z;
   const proj = (x, y, z) => {
     const v = new THREE.Vector3(x, y, z).project(camera);
-    return { x: (v.x * 0.5 + 0.5) * vw, y: (-v.y * 0.5 + 0.5) * vh };
+    return { x: (v.x * 0.5 + 0.5) * cw, y: (-v.y * 0.5 + 0.5) * ch };
   };
   const feet = proj(px, 0.0, pz);
   const l = proj(px - 1.08, 1.3, pz);
@@ -523,8 +539,16 @@ function lobbyPanelW(w = window.innerWidth) {
 function stageMetrics() {
   const w = window.innerWidth, h = window.innerHeight;
   if (phase === 'lobby') {
+    if (isMobilePortrait()) {
+      const sw = w, sh = Math.round(h * 0.42);
+      return { w, h, sw, sh, mobile: true, inGame: false, hasSide: false, boss: false, split: false, aspect: Math.max(0.2, sw / Math.max(1, sh)) };
+    }
     const sw = Math.max(320, w - lobbyPanelW(w));
     return { w, h, sw, sh: h, mobile: false, inGame: false, hasSide: false, boss: false, split: false, aspect: Math.max(0.2, sw / Math.max(1, h)) };
+  }
+  if (phase === 'customize' && isMobilePortrait()) {
+    const sw = w, sh = Math.round(h * 0.38);
+    return { w, h, sw, sh, mobile: true, inGame: false, hasSide: false, boss: false, split: false, aspect: Math.max(0.2, sw / Math.max(1, sh)) };
   }
   if (phase !== 'game') return { w, h, sw: w, sh: h, mobile: false, inGame: false, hasSide: false, boss: false, split: false, aspect: Math.max(0.2, w / Math.max(1, h)) };
   // Fight Boss: แยกซ้าย/ขวาของจอ (scissor 2 วิว) — มือถือ: 3D อยู่ด้านบน เวทีแยกการ์ดซ้าย/ขวาด้านล่าง
@@ -554,6 +578,8 @@ function applyViewport() {
   const m = stageMetrics();
   if (phase === 'lobby') document.documentElement.style.setProperty('--panel-w', lobbyPanelW(m.w) + 'px');
   else document.documentElement.style.removeProperty('--panel-w');
+  if ((phase === 'lobby' || phase === 'customize') && isMobilePortrait()) document.documentElement.style.setProperty('--stage-h', m.sh + 'px');
+  else document.documentElement.style.removeProperty('--stage-h');
   renderer.setScissorTest(false);
   renderer.setSize(m.sw, m.sh);
   const cv = renderer.domElement;
@@ -859,6 +885,7 @@ function renderCustomize(from = 'home') {
   lastScreenBefore = from;
   S.unbindBoss();
   phase = 'customize';
+  applyViewport();
   syncBoothDecor();
   eatKeys();
   booth.visible = true;
@@ -956,6 +983,17 @@ function leaveCustomize() {
 // ── lobby ──
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
 
+let lastLobbyMobile = null;
+function syncLobbyMobileZoom(force = false) {
+  const mob = isMobilePortrait();
+  if (!force && lastLobbyMobile === mob) return;
+  lastLobbyMobile = mob;
+  if (phase !== 'lobby') return;
+  CAM.zoom = mob ? 0.9 : 0.385;
+  CAM.target.set(0, 0, mob ? 2.6 : 2.6);
+  resetLobbyView();
+}
+
 function renderLobby(hostMode, keepCode = false) {
   quietToHome(); // reset timers/hooks
   phase = 'lobby';
@@ -998,6 +1036,8 @@ function renderLobby(hostMode, keepCode = false) {
   me = { id: 'you', host: true, spectator: false, ready: false, name: profile.name };
   CAM.target.set(0, 0, 2.6);   // อ่าวเสี้ยว: กล้องก้ม 27.5° เห็นหน้าตัวละครชัด — ทะเล/เกาะ/ประภาคารติดขอบฟ้าด้านบน ลาน READY ไม้ฝั่งซ้าย · ท่าเรือ/เรือกลาง · ปาล์ม/พร็อพขวา · วงผู้เล่นกลางล่าง
   CAM.zoom = 0.385;
+  lastLobbyMobile = null;
+  syncLobbyMobileZoom(true);
   CAM.offset.set(0, CAM_OFFSET_Y, CAM_OFFSET_Z);
   players = [
     {
@@ -2678,6 +2718,7 @@ function quietToHome() {
 // ── resize ──
 function onResize() {
   applyViewport();
+  if (phase === 'lobby') syncLobbyMobileZoom();
   if (phase === 'customize' && !boothAnim && previewChar && document.querySelector('.screen.custom')) {
     applyBoothUserView();
     updateCustomizeAnchors();
