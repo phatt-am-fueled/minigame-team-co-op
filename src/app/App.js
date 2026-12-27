@@ -993,17 +993,12 @@ function leaveCustomize() {
 const REDUCED_MOTION = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 const lobbyIntro = { active: false, swapped: false, t: 0, ft: 0, fromPhase: null, runRender: null, fz: 0.36, fzZ: 2.6, dur: 1.0, swapT: 0.30 };
 let wipeEl = null;
-let railEl = null;
 function ensureWipe() {
   if (wipeEl) return wipeEl;
   wipeEl = document.createElement('div');
   wipeEl.className = 'scene-wipe';
   wipeEl.innerHTML = '<div class="sw"></div>';
   document.body.appendChild(wipeEl);
-  railEl = document.createElement('div');
-  railEl.className = 'intro-rail';
-  railEl.innerHTML = '<div class="rw"><div class="rwb"></div></div>';
-  document.body.appendChild(railEl);
   return wipeEl;
 }
 // ── กลับหน้า home: คลื่นย้อนกลับ (ลงมาจากบน) → swap กลางคลื่น → กล้องบูธถอยสูงแล้วเลื่อนเข้าจุดปกติ + เมนู home slide-in ──
@@ -1098,8 +1093,6 @@ function finishLobbyIntro() {
   lobbyIntro.runRender = null;
   if (wipeEl) wipeEl.classList.remove('run');
   document.body.classList.remove('intro-lobby');
-  // แถบอยู่ต่อจนแผงเลื่อนเข้าที่ (0.55 วิ) แล้วค่อยซ่อน — แผงทับอยู่แล้วจึงไม่เห็นการหาย
-  if (railEl) setTimeout(() => railEl.classList.remove('on'), 560);
   window.removeEventListener('pointerdown', skipSceneIntro, true);
   window.removeEventListener('keydown', skipSceneIntro, true);
 }
@@ -1109,7 +1102,8 @@ function swapLobbyIntro() {
   const run = lobbyIntro.runRender; lobbyIntro.runRender = null;
   const ok = !!run && phase === lobbyIntro.fromPhase;
   if (ok) run();                      // สลับฉากตอนคลื่นคลุมจอเต็ม
-  if (ok && railEl && !isMobilePortrait()) railEl.classList.add('on');   // แถบขวาเป็นทะเล (ไม่โล่ง) ระหว่าง fly
+  // เมนูเลื่อนเข้ามาทันทีหลังคลื่นเปิด — ไม่ปล่อยแถบขวาโล่งรอตอนกล้องบิน
+  if (ok) setTimeout(() => { if (lobbyIntro.active && lobbyIntro.swapped) document.body.classList.remove('intro-lobby'); }, 60);
   lobbyIntro.fz = CAM.zoom;           // ค่ากล้องปลายทาง (ก่อน fly เขียนทับ)
   lobbyIntro.fzZ = CAM.target.z;
   if (!ok) finishLobbyIntro();        // ผู้ใช้เปลี่ยนหน้าระหว่างทาง → ยกเลิก
