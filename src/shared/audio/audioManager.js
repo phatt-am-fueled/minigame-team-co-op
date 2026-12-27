@@ -231,23 +231,55 @@ let bgmGain = null;
 let _bgmId = null;  // which bgm is playing
 
 const bgmPatterns = {
-  // home: soft pad, A min
+  // home: สดใสขี้เล่น — ระนาด/อูคูเลเล่โทนสูง C เมเจอร์ จังหวะ 112 BPM (16 eighth-note loop) + เบสอ่อน ๆ
   home(c) {
-    const osc = c.createOscillator(); osc.type = 'triangle';
-    osc.frequency.value = 220; // A3
-    const g = c.createGain();
-    g.gain.value = 0;
-    g.gain.linearRampToValueAtTime(0.08, c.currentTime + 1.5);
-    osc.connect(g);
-    g.connect(master.music);
-    osc.start();
-    // gentle vibrato
-    const lfo = c.createOscillator(); lfo.type = 'sine'; lfo.frequency.value = 2.5;
-    const lfoG = c.createGain(); lfoG.gain.value = 4;
-    lfo.connect(lfoG); lfoG.connect(osc.frequency);
-    lfo.start();
-    bgmGain = g; bgmSrc = osc;
-    return () => { osc.stop(); lfo.stop(); };
+    const BPM = 112, eighth = 60 / BPM / 2;
+    const C3 = 130.81, F3 = 174.61, G3 = 196.0;
+    const C4 = 261.63, E4 = 329.63, F4 = 349.23, G4 = 392.0, A4 = 440.0, B4 = 493.88;
+    const C5 = 523.25, D5 = 587.33, E5 = 659.25, F5 = 698.46, G5 = 783.99, A5 = 880.0;
+    // ทำนองหลัก 16 ขั้น (C – F – G – C) — มีจังหวะหยุดให้เหมือนเกมปาร์ตี้
+    const melody = [C5, E5, G5, E5, F5, A5, G5, E5, D5, F5, A5, G5, E5, G5, C5, 0];
+    const bass = [C3, 0, 0, 0, F3, 0, 0, 0, G3, 0, 0, 0, C3, 0, 0, G3];
+    const chords = { 0: [C4, E4], 4: [F4, A4], 8: [G4, B4], 12: [C4, E4] };
+    const now0 = c.currentTime;
+    const out = c.createGain();
+    out.gain.value = 0;
+    out.gain.linearRampToValueAtTime(0.9, now0 + 0.5);
+    out.connect(master.music);
+    const pluck = (freq, when, dur, vol, type) => {
+      if (!freq) return;
+      const osc = c.createOscillator();
+      osc.type = type || 'triangle';
+      osc.frequency.value = freq;
+      const g = c.createGain();
+      g.gain.setValueAtTime(0.0001, when);
+      g.gain.linearRampToValueAtTime(vol, when + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0008, when + dur);
+      osc.connect(g); g.connect(out);
+      osc.start(when); osc.stop(when + dur + 0.03);
+    };
+    let idx = 0;
+    let nextAt = now0 + 0.06;
+    const schedule = () => {
+      const horizon = c.currentTime + 0.22;
+      while (nextAt < horizon) {
+        const i = idx % 16, when = nextAt;
+        // ทำนอง: ระนาดโทนน่ารัก + ประกายอ๊อกเทฟเบา ๆ
+        pluck(melody[i], when, 0.24, 0.15, 'triangle');
+        if (melody[i]) pluck(melody[i] * 2, when, 0.12, 0.035, 'sine');
+        // เบส: บุ๊งเบา ๆ ต้นห้อง
+        pluck(bass[i], when, 0.3, 0.2, 'sine');
+        // คอร์ดอูคูเลเล่: สองสายตีคู่ตอนเริ่มห้อง (strum สั้น)
+        const ch = chords[i];
+        if (ch) { pluck(ch[0], when, 0.2, 0.06, 'triangle'); pluck(ch[1], when + 0.012, 0.2, 0.055, 'triangle'); }
+        nextAt += eighth;
+        idx++;
+      }
+    };
+    schedule();
+    const timer = setInterval(schedule, 60);
+    bgmGain = out; bgmSrc = null;
+    return () => { clearInterval(timer); try { out.disconnect(); } catch (_) { /* ignore */ } };
   },
   // lobby: gentle chord pad C maj
   lobby(c) {
