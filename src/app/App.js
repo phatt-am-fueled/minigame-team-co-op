@@ -13,7 +13,7 @@ import { ScreenManager, toast, confetti } from '../shared/ui/ui.js';
 import * as S from './screens.js';
 import { PartyClient, resolvePartyHost } from '../shared/net/partyClient.js';
 const { bossCanvasEl, ensureBossCanvas, syncBossCanvasSize } = S;
-import { WORDS, ROUND, PRESETS, MODES, WORD_TIERS, DEFAULT_SETTINGS, BOSS_HP_CHOICES, EMOJI_CHOICES, COLOR_CHOICES, FACE_TINTS, PATTERNS, RANDOM_NAMES } from '../shared/config/presets.js';
+import { WORDS, ROUND, PRESETS, MODES, TOP_MODES, WORD_TIERS, DEFAULT_SETTINGS, BOSS_HP_CHOICES, EMOJI_CHOICES, COLOR_CHOICES, FACE_TINTS, PATTERNS, RANDOM_NAMES, topModeOf, modeLabel } from '../shared/config/presets.js';
 import { audio, sfx } from '../shared/audio/audioManager.js';
 
 const scene = new THREE.Scene();
@@ -1574,12 +1574,23 @@ function renderModePanel() {
   const div = document.getElementById('mode-panel');
   if (!div) return;
   const md = modeDef();
+  const top = topModeOf(md);
   let html = '<div class="mp-head">⚙ ตั้งค่าโหมดเกม</div>';
-  html += '<div class="mp-group-label">โหมดเกม</div>';
-  html += '<div class="mp-modes mp-modes-4">' + MODES.map(m => {
-    const sel = m.id === settings.modeId;
-    return '<button type="button" class="mp-mode' + (sel ? ' sel' : '') + '" data-act="mode" data-val="' + m.id + '" style="--mc:' + m.color + '"><span class="mp-mode-ico">' + m.icon + '</span><span class="mp-mode-txt">' + m.name + '</span>' + (sel ? '<b>✓</b>' : '') + '</button>';
+  html += '<div class="mp-group-label">โหมดหลัก</div>';
+  html += '<div class="mp-modes mp-modes-2">' + TOP_MODES.map((t) => {
+    const sel = t.id === top.id;
+    const mc = t.id === 'boss' ? '#b91c1c' : '#1368ce';
+    return '<button type="button" class="mp-mode mp-top-mode' + (sel ? ' sel' : '') + '" data-act="group" data-val="' + t.id + '" style="--mc:' + mc + '"><span class="mp-mode-ico">' + t.icon + '</span><span class="mp-mode-txt">' + t.name + '</span>' + (sel ? '<b>✓</b>' : '') + '</button>';
   }).join('') + '</div>';
+  if (top.id === 'typing') {
+    html += '<div class="mp-group-label">โหมดย่อยของ "' + top.name + '"</div>';
+    html += '<div class="mp-modes mp-modes-3 mp-submodes">' + MODES.filter((m) => m.group === 'typing').map((m) => {
+      const sel = m.id === settings.modeId;
+      return '<button type="button" class="mp-mode mp-sub-mode' + (sel ? ' sel' : '') + '" data-act="mode" data-val="' + m.id + '" style="--mc:' + m.color + '"><span class="mp-mode-ico">' + m.icon + '</span><span class="mp-mode-txt">' + m.name + '</span>' + (sel ? '<b>✓</b>' : '') + '</button>';
+    }).join('') + '</div>';
+  } else {
+    html += '<div class="mp-sub-note">👹 Fight Boss เป็นโหมดแยกต่างหาก — ไม่มีโหมดย่อย</div>';
+  }
   html += '<div class="mp-desc">' + md.desc + '</div>';
   if (md.variant === 'attack' || md.variant === 'team') {
     html += '<div class="mp-row"><span class="mp-row-label">กติกา</span><div class="mp-pills">';
@@ -1621,9 +1632,9 @@ function renderModePanel() {
     html += '</div>';
   }
   const noteTxt = md.variant === 'normal' ? '⏱️ ปกติ 1 นาที — ต่างคนต่างพิมพ์'
-    : md.variant === 'attack' ? '⚔️ ทุกคนสู้กันเอง — HP = เวลา'
-    : md.variant === 'team' ? '🤝 แดง vs น้ำเงิน — ตั้งทีมด้านบนได้'
-    : '👹 ซ้ายหลบ (คนเยอะ HP กลางเยอะ) • ขวาทำภารกิจลด HP บอส';
+    : md.variant === 'attack' ? '⚔️ Deadmatch — ทุกคนสู้กันเอง HP = เวลา'
+    : md.variant === 'team' ? '🤝 Team Fight — แดง vs น้ำเงิน (ตั้งทีมด้านบนได้)'
+    : '👹 Fight Boss — ซ้ายหลบ (คนเยอะ HP กลางเยอะ) • ขวาทำภารกิจลด HP บอส';
   html += '<div class="mp-note">' + escHtml(noteTxt) + '</div>';
   html += '<button type="button" class="mp-close" data-act="close">ปิด</button>';
   div.innerHTML = html;
@@ -1634,18 +1645,24 @@ function onModePanelClick(e) {
   if (!b || b.disabled) return;
   const act = b.dataset.act, val = b.dataset.val;
   if (act === 'close') { hideModePanel(); return; }
-  if (act === 'mode') { settings.modeId = val; if (val === 'team' || val === 'boss') ensureBothTeams(); }
+  if (act === 'group') {
+    if (val === 'boss') { settings.modeId = 'boss'; ensureBothTeams(); }
+    else if (topModeOf(modeDef()).id !== 'typing') settings.modeId = 'normal';
+  } else if (act === 'mode') {
+    settings.modeId = val;
+    if (val === 'team' || val === 'boss') ensureBothTeams();
+  }
   else if (act === 'rule') settings.teamRule = val;
   else if (act === 'bosshp') settings.bossHp = Number(val) || 800;
   else if (act === 'dur') settings.duration = Math.min(600, Math.max(60, settings.duration + Number(val)));
   else if (act === 'shuffle') swapTeams();
   else if (act === 'pteam') togglePlayerTeam(val);
   else return;
-  refreshModePanels(act === 'mode');
+  refreshModePanels(act === 'mode' || act === 'group');
   if ((act === 'shuffle' || act === 'pteam') && !netOnlineLobby()) seatReadyBots();
   renderModePanel();
   if (netOnlineLobby() && me.host) netPushSettings();   // โฮสต์ออนไลน์: กระจาย settings/ทีมให้ทุกคนในห้อง
-  if (act === 'mode') toast(modeDef().icon + ' ' + modeDef().name, 900);
+  if (act === 'mode' || act === 'group') toast((modeDef().icon || '') + ' ' + modeLabel(modeDef()), 900);
 }
 
 // โฮสต์ (ออนไลน์) เปิด/ปิดแผง CUSTOM → บอก server เพื่อให้เพื่อนเห็น "หัวห้องกำลังตั้งค่าโหมด…"
@@ -1819,7 +1836,7 @@ function buildStartOverlay({ image, mode, readyPlayers }) {
     `</div>` +
     `<div class="sc-center">` +
       `<div class="sc-loading">กำลังโหลดมินิเกม<i class="sc-dot"></i><i class="sc-dot"></i><i class="sc-dot"></i></div>` +
-      `<div class="sc-mode" style="--mc:${escHtml(md.color || '#FFD600')}"><span class="sc-mode-ico">${md.icon || '🎮'}</span>${escHtml(md.name || '')}</div>` +
+      `<div class="sc-mode" style="--mc:${escHtml(md.color || '#FFD600')}"><span class="sc-mode-ico">${(topModeOf(md).id === 'typing' ? topModeOf(md).icon : md.icon) || '🎮'}</span>${escHtml(modeLabel(md))}</div>` +
       `<div class="sc-num">4</div>` +
       `<div class="sc-bar"><i></i></div>` +
       `<div class="sc-roster">${avatars}<span class="sc-roster-lbl">พร้อม ${ready.length}/${total} คน</span></div>` +
@@ -1877,7 +1894,7 @@ function requestStart() {
   if (!me.host) return;
   const st = lobbyStartState();
   if (st.unsupported) {
-    toast('⚠️ ห้องออนไลน์หลายคน: ตอนนี้รองรับเฉพาะโหมด "พิมพ์เร็ว ปกติ" (โหมดอื่นกำลังทำ)', 2400);
+    toast('⚠️ ห้องออนไลน์หลายคน: ตอนนี้รองรับเฉพาะโหมด "พิมพ์เร็ว · ปกติ" (โหมดอื่นกำลังทำ)', 2400);
     return;
   }
   if (!st.myReady) {

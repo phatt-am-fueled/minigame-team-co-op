@@ -30,24 +30,43 @@ export const RANDOM_NAMES = ['Noob', 'Chaos', 'Pom', 'Kid', 'Jub', 'Bibi', 'Mona
 
 // ── โหมดเกม: "พิมพ์เร็ว" แยกเป็น 3 รูปแบบด้านใน ──
 //   normal = ต่างคนต่างพิมพ์ 1 นาที | attack = ทุกคนสู้กันเอง (HP = เวลา) | team = แดง vs น้ำเงิน
+// โหมดหลัก 2 โหมด: "พิมพ์เร็ว" (มีโหมดย่อย ปกติ / Deadmatch / Team Fight) และ "Fight Boss" (โหมดแยก)
+export const TOP_MODES = [
+  { id: 'typing', name: 'พิมพ์เร็ว', icon: 'Aa',
+    desc: 'พิมพ์คำภาษาอังกฤษให้ไวและถูกต้อง ครบคำได้คะแนน — มีโหมดย่อย 3 แบบ: ปกติ / Deadmatch / Team Fight' },
+  { id: 'boss', name: 'Fight Boss', icon: '👹',
+    desc: 'โหมดแยกต่างหากจากพิมพ์เร็ว — แบ่ง 2 ฝั่งหน้าจอ: ซ้ายคอยหลบการโจมตีของบอส ขวาทำภารกิจลด HP บอส' },
+];
+
+// โหมดย่อย/โหมดเกม (id + variant เดิมใช้ต่อในเกม/server — เปลี่ยนแค่ชื่อที่แสดงและ group)
 export const MODES = [
-  { id: 'normal', name: 'พิมพ์เร็ว ปกติ', icon: 'Aa', color: '#1368ce', durSec: 60,
-    desc: 'ต่างคนต่างพิมพ์ 1 นาที ใครคะแนนสูงสุดชนะ',
+  { id: 'normal', group: 'typing', name: 'ปกติ', icon: 'Aa', color: '#1368ce', durSec: 60,
+    desc: 'ต่างคนต่างพิมพ์คำให้ครบภายใน 1 นาที ใครคะแนนสูงสุดชนะ',
     rules: ['พิมพ์คำให้ตรงกับคำที่โชว์', 'ครบคำ = คะแนน (คำยาวแต้มมาก)', 'ครบ 1 นาที ใครคะแนนสูงสุดชนะ'],
     variant: 'normal', teams: false },
-  { id: 'attack', name: 'Attack', icon: '⚔️', color: '#ef4444', durSec: 180,
-    desc: 'ทุกคนสู้กันเอง — HP = เวลา (ลดตลอดเวลา) คนสุดท้ายที่เหลือรอดชนะ!',
+  { id: 'attack', group: 'typing', name: 'Deadmatch', icon: '⚔️', color: '#ef4444', durSec: 180,
+    desc: 'เดธแมตช์ทุกคนสู้กันเอง — HP = เวลา (ลดตลอดเวลา) คนสุดท้ายที่เหลือรอดชนะ!',
     rules: ['พิมพ์ตัวแรกของคำเพื่อเลือกระดับ 1–5', 'ง่าย = ไม่เกิดอะไร (6 วิ ไม่ทัน -15, ผิด -3)', 'ปานกลาง = ฟื้น HP +5', 'ยาก = โจมตีศัตรูสุ่ม 1 คน -18', 'ยากมาก = 2 คำ • 4 วิ ไม่ทัน -15 + ล็อก 4–5', 'ยากสุด = ประโยค • 4 วิ ไม่ทัน -20 + ล็อก 4–5'],
     variant: 'attack', teams: false },
-  { id: 'team', name: 'Team Attack', icon: '🤝', color: '#7c3aed', durSec: 180,
+  { id: 'team', group: 'typing', name: 'Team Fight', icon: '🤝', color: '#7c3aed', durSec: 180,
     desc: '🔴 แดง vs 🔵 น้ำเงิน — ทีมไหนรอดหรือ HP เหลือมากกว่าชนะ!',
     rules: ['พิมพ์คำ 5 ระดับเหมือนกันทั้งสองทีม', 'เป้าโจมตี = ทีมตรงข้าม', 'ระดับ 4–5 มีเวลา 4 วินาที (ไม่ทันเสีย HP + ล็อก)', 'เลือกกติกา: เวลารวม หรือ HP = เวลา', 'จัดทีม/สลับทีมได้ที่โฮสต์'],
     variant: 'team', teams: true, teamNames: ['🔴 ทีมแดง', '🔵 ทีมน้ำเงิน'], teamColors: ['#ef4444', '#3b82f6'] },
-  { id: 'boss', name: 'Fight Boss', icon: '👹', color: '#b91c1c', durSec: 0,
+  { id: 'boss', group: 'boss', name: 'Fight Boss', icon: '👹', color: '#b91c1c', durSec: 0,
     desc: 'แบ่ง 2 ฝั่งหน้าจอ: ซ้ายคอยหลบการโจมตีของบอส ขวาทำภารกิจลด HP บอส',
     rules: ['ซ้าย = หลบการโจมตี • คนเยอะ HP กลางยิ่งเยอะ', 'ขวา = ทำภารกิจ 10 วิ ลด HP บอส (ทำเร็ว = ดาเมจแรง)', 'ทำผิด/หมดเวลา = รอภารกิจใหม่ 10 วิ', 'ภารกิจ: พิมพ์เร็ว • Quiz • เดินเก็บของ • คิดเลข • กดปุ่ม', 'บอสตาย = ชนะ • HP กลางหมด = บอสชนะ', 'โฮสต์ตั้ง HP บอส + จัดฝั่งได้ที่ CUSTOM'],
     variant: 'boss', teams: true, teamNames: ['🛡️ ฝั่งซ้าย', '⚔️ ฝั่งขวา'], teamColors: ['#3b82f6', '#ef4444'] },
 ];
+
+// helper: โหมดหลักของโหมดนั้น + ชื่อที่แสดงรวม ("พิมพ์เร็ว · ปกติ" / "Fight Boss")
+export function topModeOf(mode) {
+  return TOP_MODES.find((t) => t.id === (mode && mode.group ? mode.group : 'typing')) || TOP_MODES[0];
+}
+export function modeLabel(mode) {
+  if (!mode) return '';
+  const top = topModeOf(mode);
+  return top.id === 'boss' ? (mode.name || top.name) : top.name + ' · ' + (mode.name || '');
+}
 
 // ตัวเลือก HP บอส (โฮสต์เลือกได้ในโหมด Fight Boss)
 export const BOSS_HP_CHOICES = [400, 600, 800, 1200, 1600];

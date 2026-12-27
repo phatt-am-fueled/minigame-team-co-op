@@ -1,5 +1,5 @@
 // ── หน้าจอทั้งหมด (emoji เป็นเส้นขาวดำย้อมสีได้ทุกจุด) ──
-import { EMOJI_CHOICES, COLOR_CHOICES, FACE_TINTS, PATTERNS, PRESETS, WORD_TIERS } from '../shared/config/presets.js';
+import { EMOJI_CHOICES, COLOR_CHOICES, FACE_TINTS, PATTERNS, PRESETS, WORD_TIERS, TOP_MODES, topModeOf, modeLabel } from '../shared/config/presets.js';
 import { skinPatternDataURL } from '../shared/game/skinPatterns.js';
 import { emojiPreviewURL } from '../shared/game/emoji-render.js';
 import { el } from '../shared/ui/ui.js';
@@ -368,9 +368,12 @@ export function lobbyHud({ players, room, me, myReady = false, teamMode = false,
   const mcHead = el('div', 'lp-mc-head');
   const heroIco = el('div', 'lp-hero-ico', '🎮');
   const heroMain = el('div', 'lp-hero-main');
-  const heroKicker = el('div', 'lp-kicker', 'โหมดปัจจุบัน');
+  const heroKicker = el('div', 'lp-kicker', 'โหมดหลัก');
+  const heroNameRow = el('div', 'lp-hero-name-row');
   const heroName = el('div', 'lp-hero-name', '');
-  heroMain.append(heroKicker, heroName);
+  const subBadge = el('span', 'lp-sub-badge', '');
+  heroNameRow.append(heroName, subBadge);
+  heroMain.append(heroKicker, heroNameRow);
   mcHead.append(heroIco, heroMain);
   if (me.host) {
     const cbtn = el('button', 'lp-custom-btn', '⚙ CUSTOM');
@@ -384,17 +387,20 @@ export function lobbyHud({ players, room, me, myReady = false, teamMode = false,
     mcHead.appendChild(lock);
     root._lockChip = lock;
   }
-  const heroDesc = el('div', 'lp-hero-desc', '');
   const heroMeta = el('div', 'lp-hero-meta');
-  modeCard.append(mcHead, heroDesc, heroMeta);
+  modeCard.append(mcHead, heroMeta);
   scroll.appendChild(modeCard);
 
-  // กติกา
+  // กติกา (มีคำอธิบายโหมดอยู่ในกรอบนี้ด้วย — แยกจากชื่อโหมดชัดเจน)
   const rulesCard = el('section', 'lp-card lp-rules-card');
   const rulesHead = el('div', 'lp-card-head');
   rulesHead.append(el('span', 'lp-sticker lp-sticker-yellow', 'กติกา'), el('span', 'lp-card-sub', 'RULES'));
+  const descBox = el('div', 'lp-desc-box');
+  descBox.append(el('span', 'lp-desc-label', '💬 คำอธิบายโหมด'));
+  const descText = el('p', 'lp-desc-text', '');
+  descBox.appendChild(descText);
   const rulesUl = el('ul', 'lp-rules');
-  rulesCard.append(rulesHead, rulesUl);
+  rulesCard.append(rulesHead, descBox, rulesUl);
   scroll.appendChild(rulesCard);
 
   // วิธีเล่น
@@ -439,7 +445,7 @@ export function lobbyHud({ players, room, me, myReady = false, teamMode = false,
 
   root.appendChild(panel);
   root._quit = quit;
-  root._modeInfo = { heroIco, heroName, heroDesc, heroMeta, rulesUl, howOl, sig: '' };
+  root._modeInfo = { heroIco, heroName, subBadge, heroMeta, descText, rulesUl, howOl, sig: '' };
   if (mode) refreshLobbyModeInfo(root, mode, settings);
   refreshLobbyHud(root, { me, players, myReady, teamMode, bossMode, mode, settings, hostEditing, startPending, unsupported });
   return root;
@@ -502,14 +508,21 @@ export function refreshLobbyModeInfo(hud, mode, settings) {
   if (!hud || !hud._modeInfo || !mode) return;
   const mi = hud._modeInfo;
   const meta = modeMetaLine(mode, settings);
-  const sig = [mode.variant, mode.id, mode.name, mode.desc, (mode.rules || []).join('|'), meta].join('§');
+  const top = topModeOf(mode);
+  const isBoss = top.id === 'boss';
+  const sig = [top.id, top.name, mode.variant, mode.id, mode.name, mode.icon, mode.desc, (mode.rules || []).join('|'), meta].join('§');
   hud.dataset.variant = mode.variant || 'normal';
   if (mi.sig === sig) return;
   mi.sig = sig;
-  mi.heroIco.textContent = mode.icon || '🎮';
+  mi.heroIco.textContent = mode.icon || top.icon || '🎮';
   mi.heroIco.classList.toggle('is-glyph', /^[A-Za-z0-9]{1,3}$/.test(mode.icon || ''));
-  mi.heroName.textContent = mode.name || '';
-  mi.heroDesc.textContent = mode.desc || '';
+  mi.heroName.textContent = top.name || mode.name || '';
+  if (mi.subBadge) {
+    mi.subBadge.textContent = isBoss ? '' : (mode.name || '');
+    mi.subBadge.hidden = isBoss;
+    mi.subBadge.classList.toggle('is-boss', isBoss);
+  }
+  if (mi.descText) mi.descText.textContent = mode.desc || '';
   mi.heroMeta.replaceChildren();
   meta.split('·').map((s) => s.trim()).filter(Boolean).forEach((part, i) => {
     mi.heroMeta.appendChild(el('span', 'lp-chip' + (i === 0 ? ' lp-chip-hot' : ''), part));
@@ -559,7 +572,7 @@ export function refreshLobbyHud(hud, { me, players, myReady = false, teamMode = 
       if (hud._startCount.textContent !== txt) hud._startCount.textContent = txt;
     }
     if (startPending) { msg = '🚀 กำลังเริ่มเกม… เตรียมตัวให้พร้อม!'; cls = 'ok'; }
-    else if (unsupported) { msg = '⚠️ ออนไลน์หลายคน: ตอนนี้เริ่มได้เฉพาะโหมด "พิมพ์เร็ว ปกติ"'; cls = 'warn'; }
+    else if (unsupported) { msg = '⚠️ ออนไลน์หลายคน: ตอนนี้เริ่มได้เฉพาะโหมด "พิมพ์เร็ว · ปกติ"'; cls = 'warn'; }
     else if (!myReady) { msg = '👣 เดินเข้าโซน READY บนลานไม้ก่อน จึงจะกดเริ่มเกมได้'; cls = ''; }
     else { msg = '✓ พร้อมแล้ว! กด START GAME ได้เลย — ทุกคนจะเห็นหน้าจอโหลด 4 วิ'; cls = 'ok'; }
   } else if (hostEditing) {
@@ -769,7 +782,7 @@ export function gameScreen({ players, cards, round, state, countdown, me, specta
       });
       res.appendChild(ts);
     } else if (isAtkDone) {
-      res.appendChild(el('h3', 'res-title', '🏆 สรุปผล Attack'));
+      res.appendChild(el('h3', 'res-title', '🏆 สรุปผล Deadmatch'));
     } else {
       res.appendChild(el('h3', 'res-title', '🏆 อันดับคะแนน'));
     }

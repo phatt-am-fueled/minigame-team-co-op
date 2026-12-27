@@ -82,7 +82,8 @@ export class ExampleRound {
 ## 5. ข้อมูลตั้งต้น — `src/shared/config/presets.js`
 | export | ใช้ทำอะไร |
 |---|---|
-| `MODES` | รายการโหมดใน lobby/CUSTOM — `id`, `name`, `icon`, `color`, `durSec`, `desc`, `rules`, `variant`, `teams`, `teamNames`, `teamColors` |
+| `TOP_MODES` | โหมดหลัก 2 โหมด: `typing` (พิมพ์เร็ว — มีโหมดย่อย) · `boss` (Fight Boss — โหมดแยก) |
+| `MODES` | รายการโหมด/โหมดย่อย — `id` (normal/attack/team/boss เดิม), `group` (`typing`/`boss`), `name` (ปกติ/Deadmatch/Team Fight/Fight Boss), `icon`, `color`, `durSec`, `desc`, `rules`, `variant`, `teams`, `teamNames`, `teamColors`; helper `topModeOf(mode)`, `modeLabel(mode)` |
 | `DEFAULT_SETTINGS` | ค่าเริ่มต้น: `modeId`, `teamRule`, `duration`, `bossHp` |
 | `WORD_TIERS`, `WORDS_BY_TIER`, `WORDS` | คำ 5 ระดับสำหรับ Attack/Team และคำโหมดปกติ |
 | `BOSS_HP_CHOICES` | ตัวเลือก HP บอสในแผง CUSTOM |
@@ -111,6 +112,7 @@ export class ExampleRound {
 - **ลากกล้อง (มือถือ+เดสก์ท็อป) — เลื่อนซ้าย-ขวา + ก้มเงยเล็กน้อย "ไม่หมุนมุม/hันกล้อง":** `#ui > .lobby-hud/.screen.home/.screen.join/.screen.custom { pointer-events:none }` + แผง/ปุ่ม auto; CSS `canvas{touch-action:none}`; ใช้ pointer events ชุดเดียวบน `renderer.domElement` (mouse + touch + pinch), OrbitControls ปิดถาวร (`controlsO.enabled=false`, ไม่เรียก update)
   - lobby: `lobbyView {pan,panT,tilt,tiltT}` — ลากซ้าย/ขวาเลื่อนกล้องขนานแกน X (`camX = lookAtX = CAM.target.x + pan`, clamp ±3.2 world, แปลง px→world ตาม zoom/ระยะ), ลากขึ้น/ลง tilt หมุน offset รอบแกน X (`±0.13 rad ≈ 7.5°`, สูตร y'=9cosθ−17.3sinθ · z'=9sinθ+17.3cosθ) → เงย/ก้มอย่างเดียว ไม่มี yaw; wheel เดิม + pinch ปรับ CAM.zoom (0.28–1.1); dblclick reset
   - booth (home/join/customize): `boothView {pan,panT,tilt,tiltT,zoomMul}` ทับ base pose (`homeBoothPose` / `customBoothPose`) ใน `applyBoothUserView()` ทุกเฟรม: pan เลื่อน cam+target ตามเวกเตอร์ขวาในระนาบ XZ (clamp ±1.05 customize / ±2.2 home), tilt หมุน offset รอบแกนขวา ±0.11 rad ( เงย/ก้ม ไม่เปลี่ยน yaw), wheel/pinch ปรับ zoomMul 0.72–1.45; dblclick reset; `resetBoothView()` ทุกครั้งเข้า home/join/customize; anchors UI (`--pv-*`) อัปเดตตามกล้องที่เลื่อน
+- **โหมดหลัก/โหมดย่อย + คำอธิบายแยกกรอบ:** การ์ดโหมดโชว์ `TOP_MODES` เป็นชื่อหลัก (พิมพ์เร็ว / Fight Boss) + `.lp-sub-badge` โหมดย่อย (ปกติ / Deadmatch / Team Fight; ซ่อนเมื่อ Boss) + meta chips — **ไม่มี desc ในกำร์ดโหมด**; คำอธิบายย้ายไปกรอบเหลือง `.lp-desc-box` ด้านบนสุดในการ์ดกติกา; แผง CUSTOM: หัวข้อ "โหมดหลัก" (2 ปุ่ม: พิมพ์เร็ว / Fight Boss) → ถ้าเลือกพิมพ์เร็วโชว์ "โหมดย่อยของ 'พิมพ์เร็ว'" (ปกติ/Deadmatch/Team Fight) ถ้า Boss โชว์ `.mp-sub-note` ว่าเป็นโหมดแยก; capture overlay ใช้ `modeLabel(md)` + ไอคอนโหมดหลัก; id/variant เดิม (normal/attack/team/boss) คงไว้ทั้ง client/server/registry
 - **UI polish:** HOW TO เหลือ 3 ข้อสั้น (ขึ้นลาน/รอ START/พิมพ์ไว); รายชื่อผู้เล่นอยู่ใน `.team-rows` (grid 2 คอลัมน์, `max-height:180px` + scroll ภายในเกิน 6 แถว, แถวกระชับ 25px — ครบ 12 คน 6 แถวพอดีไม่ต้อง scroll ที่ 1440×900; มือถือ 180px scroll); `.row-dot` จุดสถานะ: เทา = ยังไม่พร้อม · พร้อม = เขียวสด `#4ade80` ขอบเข้ม + วงแหวนขาว + เรืองแสงเต้นจังหวะ `rowDotPulse`; การ์ดขอบเขียวเมื่อพร้อม; โหมด normal ใช้ไอคอน `Aa` (`.lp-hero-ico.is-glyph` พื้นเหลือง ตัวดำ); การ์ด/ระยะห่างใน `.lp-scroll` กระชับขึ้นเล็กน้อย
 
 ### 6.3 Responsive มือถือแนวตั้ง (P0 — ≤820px portrait)
