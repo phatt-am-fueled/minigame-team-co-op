@@ -1140,11 +1140,52 @@ function renderGeo(t, dir) {
   }
 }
 function hideGeo() { if (geoEl) geoEl.classList.remove('on'); }
+
+// ── ตัวช่วยจำวิธีบังคับบนหน้า transition (เดสก์ท็อปเท่านั้น): WASD + Spacebar โชว์เด่นกลางฉาก ค้าง 3 วิ แล้วเฟดออก ──
+const ctrlHint = { active: false, t: 0, hold: 3.0 };
+let ctrlHintEl = null;
+function ensureCtrlHint() {
+  if (ctrlHintEl) return ctrlHintEl;
+  ctrlHintEl = document.createElement('div');
+  ctrlHintEl.className = 'ctrl-hint';
+  ctrlHintEl.innerHTML =
+    '<div class="ch-wrap">'
+    + '<div class="ch-group"><div class="ch-keys">'
+    + '<div class="ch-row ch-row-top"><kbd class="ch-key ch-w">W</kbd></div>'
+    + '<div class="ch-row"><kbd class="ch-key ch-a">A</kbd><kbd class="ch-key ch-s">S</kbd><kbd class="ch-key ch-d">D</kbd></div>'
+    + '</div><div class="ch-lbl">เดิน</div></div>'
+    + '<div class="ch-sep"></div>'
+    + '<div class="ch-group"><kbd class="ch-key ch-space">Spacebar</kbd><div class="ch-lbl">กระโดด</div></div>'
+    + '</div>';
+  document.body.appendChild(ctrlHintEl);
+  return ctrlHintEl;
+}
+function startCtrlHint() {
+  if (isMobilePortrait()) return;             // มือถือมีจอย + ปุ่มกระโดดบนจออยู่แล้ว
+  const el = ensureCtrlHint();
+  ctrlHint.active = true; ctrlHint.t = 0;
+  el.classList.remove('on', 'show');
+  void el.offsetWidth;
+  el.classList.add('show');
+  requestAnimationFrame(() => el.classList.add('on'));
+}
+function stopCtrlHint() {
+  if (!ctrlHint.active && (!ctrlHintEl || !ctrlHintEl.classList.contains('on'))) return;
+  ctrlHint.active = false;
+  if (ctrlHintEl) ctrlHintEl.classList.remove('on');
+}
+function updateCtrlHint(dt) {
+  if (!ctrlHint.active) return;
+  if (phase !== 'lobby' || lobbyStart) { stopCtrlHint(); return; }
+  ctrlHint.t += dt;
+  if (ctrlHint.t >= ctrlHint.hold) stopCtrlHint();
+}
 const lobbyIntro = { active: false, swapped: false, t: 0, ft: 0, fromPhase: null, runRender: null, fz: 0.36, fzZ: 2.6, dur: 1.0, swapT: GEO.swap };
 // ── กลับหน้า home: คลื่นย้อนกลับ (ลงมาจากบน) → swap กลางคลื่น → กล้องบูธถอยสูงแล้วเลื่อนเข้าจุดปกติ + เมนู home slide-in ──
 const homeIntro = { active: false, swapped: false, revealed: false, t: 0, runRender: null, swapT: GEO.swap, revealT: 0.72, endT: GEO.total };
 function beginHomeTransition(runRender) {
   if (homeIntro.active) return;        // กันซ้ำระหว่าง intro
+  stopCtrlHint();
   if (REDUCED_MOTION) { runRender(); return; }
   homeIntro.active = true;
   homeIntro.swapped = false; homeIntro.revealed = false;
@@ -1213,7 +1254,7 @@ function updateHomeIntro(dt) {
 }
 function beginLobbyTransition(runRender) {
   if (lobbyIntro.active) return;       // กันซ้ำระหว่าง intro
-  if (REDUCED_MOTION) { runRender(); return; }
+  if (REDUCED_MOTION) { runRender(); startCtrlHint(); return; }
   lobbyIntro.active = true;
   lobbyIntro.swapped = false;
   lobbyIntro.t = 0; lobbyIntro.ft = 0;
@@ -1241,6 +1282,7 @@ function swapLobbyIntro() {
   const run = lobbyIntro.runRender; lobbyIntro.runRender = null;
   const ok = !!run && phase === lobbyIntro.fromPhase;
   if (ok) run();                      // สลับฉากตอนคลื่นคลุมจอเต็ม
+  if (ok) startCtrlHint();            // เดสก์ท็อป: โชว์ WASD + Spacebar ค้าง 3 วิ ระหว่างฉากเปิด
   // เมนูเลื่อนเข้ามาทันทีหลังคลื่นเปิด — ไม่ปล่อยแถบขวาโล่งรอตอนกล้องบิน
   if (ok) setTimeout(() => { if (lobbyIntro.active && lobbyIntro.swapped) document.body.classList.remove('intro-lobby'); }, 60);
   lobbyIntro.fz = CAM.zoom;           // ค่ากล้องปลายทาง (ก่อน fly เขียนทับ)
@@ -3139,6 +3181,7 @@ function animate() {
   if (lobbyIntro.active) updateLobbyIntro(dt);
   if (homeIntro.active) updateHomeIntro(dt);
   updateLobbyPad();
+  updateCtrlHint(dt);
   if (!boothAnim && (phase === 'home' || phase === 'join' || phase === 'customize')) {
     const kb = Math.min(1, dt * 12);
     boothView.pan += (boothView.panT - boothView.pan) * kb;
@@ -3367,6 +3410,7 @@ window.__gameDebug = {
   get previewX() { return previewChar ? previewChar.position.x : null; },
   get boothAnim() { return !!boothAnim; },
   seekGeo: (t, dir) => { ensureGeo(); renderGeo(t, dir); return GEO.total; },
+  get ctrlHint() { return { active: ctrlHint.active, t: +ctrlHint.t.toFixed(2), on: !!(ctrlHintEl && ctrlHintEl.classList.contains('on')), show: !!(ctrlHintEl && ctrlHintEl.classList.contains('show')) }; },
   introState: () => ({ active: lobbyIntro.active, swapped: lobbyIntro.swapped, t: +lobbyIntro.t.toFixed(2), ft: +lobbyIntro.ft.toFixed(2), zoom: +CAM.zoom.toFixed(3), camY: +perspCam.position.y.toFixed(2), geo: geoEl ? geoEl.className : '', bodyCls: document.body.className }),
   homeState: () => ({ active: homeIntro.active, swapped: homeIntro.swapped, revealed: homeIntro.revealed, t: +homeIntro.t.toFixed(2), phase, geo: geoEl ? geoEl.className : 'none', home: !!document.querySelector('.home-panel') }),
   get lobbyView() { return { pan: +lobbyView.pan.toFixed(3), panT: +lobbyView.panT.toFixed(3), tilt: +lobbyView.tilt.toFixed(3), tiltT: +lobbyView.tiltT.toFixed(3), cam: perspCam.position.toArray().map(n => +n.toFixed(2)) }; },
