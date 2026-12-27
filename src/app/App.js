@@ -993,12 +993,13 @@ function leaveCustomize() {
 const REDUCED_MOTION = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 // ── Geometric diagonal bars wipe: แท่งยาวเอียง 5 แท่ง 5 สี ขนาดไม่เท่ากัน วิ่งไถลทแยงทีละแท่ง ──
 // dir +1 = เข้าหน้า lobby (ไถลลง-ขวา ↘) · dir −1 = กลับหน้า home (ย้อนด้าน: ไถลขึ้น-ซ้าย ↖)
+// ความหนา (w): บางเส้นหนาขึ้นเป็น 2 เท่า เพื่อให้คลุมจอ desktop กว้าง ๆ ได้มิด (ผลรวม 2670px · ครอบ 2560 กว่า)
 const GEO_SPEC = [
-  { w: 320, l: 2000, c: '#FFD600' },
-  { w: 420, l: 1750, c: '#FF5A5F' },
-  { w: 300, l: 2280, c: '#00E0A4' },
+  { w: 620, l: 2000, c: '#FFD600' },
+  { w: 420, l: 1980, c: '#FF5A5F' },
+  { w: 600, l: 2280, c: '#00E0A4' },
   { w: 390, l: 1880, c: '#17A8D8' },
-  { w: 350, l: 2400, c: '#7C3AED' },
+  { w: 680, l: 2400, c: '#7C3AED' },
 ];
 const GEO = (() => {
   const nb = GEO_SPEC.length, overlap = 10, rad = 28 * Math.PI / 180;
@@ -1058,13 +1059,14 @@ function renderGeo(t, dir) {
   if (t <= 0 || t >= GEO.total) { geoEl.classList.remove('on'); return; }
   geoEl.classList.add('on');
   const cx = window.innerWidth / 2, cy = window.innerHeight / 2;
-  // จอแคบ (มือถือ) ย่อสัดส่วนแท่งให้เห็นหลายแท่งเหมือนกัน ไม่ใช่แถบยักษ์ 2 สี
-  const sc = Math.min(1, Math.max(0.46, window.innerWidth / 1440));
+  // จอแคบ (มือถือ) ย่อเฉพาะความหนาแท่ง (ความยาวคงเดิม กันหัว-ท้ายแท่งขาด) · จอกว้าง (desktop >1440) ขยายทั้งแท่งให้คลุมมิด
+  const scW = Math.min(2.2, Math.max(0.46, window.innerWidth / 1440));
+  const scL = Math.max(1, scW);
   for (const b of GEO.bars) {
     const m = geoOffset(t, b, dir);
-    const x = cx + b.s * sc * GEO.NX + m * GEO.UX - cx;
-    const y = cy + b.s * sc * GEO.NY + m * GEO.UY - cy;
-    b.el.style.transform = 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px) rotate(-' + GEO.deg + 'deg) scale(' + sc.toFixed(3) + ')';
+    const x = cx + b.s * scW * GEO.NX + m * GEO.UX - cx;
+    const y = cy + b.s * scW * GEO.NY + m * GEO.UY - cy;
+    b.el.style.transform = 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px) rotate(-' + GEO.deg + 'deg) scale(' + scW.toFixed(3) + ',' + scL.toFixed(3) + ')';
   }
 }
 function hideGeo() { if (geoEl) geoEl.classList.remove('on'); }
@@ -3206,6 +3208,7 @@ window.__gameDebug = {
   },
   get previewX() { return previewChar ? previewChar.position.x : null; },
   get boothAnim() { return !!boothAnim; },
+  seekGeo: (t, dir) => { ensureGeo(); renderGeo(t, dir); return GEO.total; },
   introState: () => ({ active: lobbyIntro.active, swapped: lobbyIntro.swapped, t: +lobbyIntro.t.toFixed(2), ft: +lobbyIntro.ft.toFixed(2), zoom: +CAM.zoom.toFixed(3), camY: +perspCam.position.y.toFixed(2), geo: geoEl ? geoEl.className : '', bodyCls: document.body.className }),
   homeState: () => ({ active: homeIntro.active, swapped: homeIntro.swapped, revealed: homeIntro.revealed, t: +homeIntro.t.toFixed(2), phase, geo: geoEl ? geoEl.className : 'none', home: !!document.querySelector('.home-panel') }),
   get lobbyView() { return { pan: +lobbyView.pan.toFixed(3), panT: +lobbyView.panT.toFixed(3), tilt: +lobbyView.tilt.toFixed(3), tiltT: +lobbyView.tiltT.toFixed(3), cam: perspCam.position.toArray().map(n => +n.toFixed(2)) }; },
