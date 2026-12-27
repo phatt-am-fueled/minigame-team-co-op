@@ -1522,10 +1522,10 @@ function addUmbrella(parent, x, z, color, s = 1) {
 // ── บีชบอล (มีเงา) ──
 function addBeachBall(parent, x, z) {
   const g = new THREE.Group();
-  const ball = new THREE.Mesh(new THREE.SphereGeometry(0.38, 20, 16), new THREE.MeshStandardMaterial({ color: '#fde047', roughness: 0.25 }));
+  const ball = new THREE.Mesh(new THREE.SphereGeometry(0.38, 20, 16), new THREE.MeshStandardMaterial({ color: '#f1d68a', roughness: 0.25 }));
   ball.castShadow = true;
   g.add(ball);
-  const stripeB = new THREE.Mesh(new THREE.TorusGeometry(0.4, 0.08, 8, 24), new THREE.MeshStandardMaterial({ color: '#ef4444', roughness: 0.3 }));
+  const stripeB = new THREE.Mesh(new THREE.TorusGeometry(0.4, 0.08, 8, 24), new THREE.MeshStandardMaterial({ color: '#e8a598', roughness: 0.3 }));
   stripeB.rotation.x = Math.PI / 2;
   stripeB.rotation.y = 0.6;
   stripeB.castShadow = true;
@@ -1604,7 +1604,7 @@ function addBunting(parent, x1, y1, z1, x2, y2, z2, sag, count) {
   const curve = new THREE.CatmullRomCurve3(pts);
   const rope = new THREE.Mesh(new THREE.TubeGeometry(curve, 24, 0.025, 5), new THREE.MeshStandardMaterial({ color: '#fef3c7', roughness: 0.6 }));
   parent.add(rope);
-  const cols = ['#ef4444', '#fde047', '#22c55e', '#3b82f6', '#f472b6', '#a855f7'];
+  const cols = ['#e8a598', '#f1dc9a', '#a9d3b8', '#a6c6e4', '#ecc0d2', '#c9b8e0'];
   for (let i = 0; i < count; i++) {
     const t = (i + 0.5) / count;
     const p = curve.getPoint(t);
@@ -1995,8 +1995,8 @@ function addBuntingPole(parent, x, z, h = 4.3, color = '#b45309') {
 // ═══════════════════════════════════════════════════════════════
 function addSandcastle(parent, x, z, s = 1) {
   const g = new THREE.Group();
-  const sandMat = new THREE.MeshStandardMaterial({ color: '#fcd34d', roughness: 0.88 });
-  const sandDark = new THREE.MeshStandardMaterial({ color: '#f59e0b', roughness: 0.88 });
+  const sandMat = new THREE.MeshStandardMaterial({ color: '#ecd39a', roughness: 0.88 });
+  const sandDark = new THREE.MeshStandardMaterial({ color: '#d9b77c', roughness: 0.88 });
   const base = new THREE.Mesh(new THREE.CylinderGeometry(0.82 * s, 1.02 * s, 0.36 * s, 18), sandMat);
   base.position.y = 0.18 * s; base.castShadow = true; base.receiveShadow = true; g.add(base);
   const tower = new THREE.Mesh(new THREE.CylinderGeometry(0.36 * s, 0.48 * s, 0.95 * s, 14), sandMat);
@@ -2017,7 +2017,7 @@ function addSandcastle(parent, x, z, s = 1) {
   pole.position.set(0, 2.15 * s, 0); g.add(pole);
   const fs = new THREE.Shape();
   fs.moveTo(0, 0); fs.lineTo(0.56 * s, 0.2 * s); fs.lineTo(0, 0.4 * s); fs.closePath();
-  const flag = new THREE.Mesh(new THREE.ShapeGeometry(fs), new THREE.MeshStandardMaterial({ color: '#FF3B30', side: THREE.DoubleSide, roughness: 0.5 }));
+  const flag = new THREE.Mesh(new THREE.ShapeGeometry(fs), new THREE.MeshStandardMaterial({ color: '#e8a598', side: THREE.DoubleSide, roughness: 0.5 }));
   flag.position.set(0.02 * s, 2.3 * s, 0);
   flag.userData.isBuntingFlag = true; flag.userData.phase = x * 0.7; flag.userData.sway = 0.35;
   g.add(flag);
@@ -2216,7 +2216,7 @@ function addCrab(parent, x, z, color = '#FF3B30') {
 // ── โต๊ะเครื่องดื่มริมชายหาด (โต๊ะไม้กลมเตี้ย + แก้วน้ำหวาน + มะพร้าว) ──
 function addDrinkTable(parent, x, z, rot = 0) {
   const g = new THREE.Group();
-  const woodMat = new THREE.MeshStandardMaterial({ color: '#b45309', roughness: 0.82 });
+  const woodMat = new THREE.MeshStandardMaterial({ color: '#b89a76', roughness: 0.84 });
   const top = new THREE.Mesh(new THREE.CylinderGeometry(0.56, 0.56, 0.09, 20), woodMat);
   top.position.y = 0.62; top.castShadow = true; top.receiveShadow = true; g.add(top);
   const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 0.58, 10), woodMat);
@@ -2224,7 +2224,7 @@ function addDrinkTable(parent, x, z, rot = 0) {
   const base = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, 0.07, 14), woodMat);
   base.position.y = 0.035; base.castShadow = true; g.add(base);
   // แก้วน้ำส้ม + น้ำแดง (cylinder ใส + หลอด)
-  const drinks = [['#fb923c', -0.2, 0.08], ['#f472b6', 0.18, -0.1]];
+  const drinks = [['#f3b58c', -0.2, 0.08], ['#e8a9b8', 0.18, -0.1]];
   for (const [col, dx, dz] of drinks) {
     const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.06, 0.22, 10), new THREE.MeshStandardMaterial({ color: col, roughness: 0.25, transparent: true, opacity: 0.9 }));
     glass.position.set(dx, 0.78, dz); glass.castShadow = true; g.add(glass);
@@ -2232,11 +2232,11 @@ function addDrinkTable(parent, x, z, rot = 0) {
     straw.position.set(dx + 0.03, 0.93, dz); straw.rotation.z = -0.22; g.add(straw);
   }
   // มะพร้าว (ลูกกลมน้ำตาล + ฝาขาว + หลอด)
-  const coco = new THREE.Mesh(new THREE.SphereGeometry(0.16, 14, 10), new THREE.MeshStandardMaterial({ color: '#65a30d', roughness: 0.7 }));
+  const coco = new THREE.Mesh(new THREE.SphereGeometry(0.16, 14, 10), new THREE.MeshStandardMaterial({ color: '#86a873', roughness: 0.7 }));
   coco.position.set(0.02, 0.8, 0.2); coco.castShadow = true; g.add(coco);
   const cocoTop = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.04, 12), new THREE.MeshStandardMaterial({ color: '#fef9c3', roughness: 0.5 }));
   cocoTop.position.set(0.02, 0.955, 0.2); g.add(cocoTop);
-  const cocoStraw = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.36, 5), new THREE.MeshStandardMaterial({ color: '#FF2D87', roughness: 0.5 }));
+  const cocoStraw = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.36, 5), new THREE.MeshStandardMaterial({ color: '#e8a9b8', roughness: 0.5 }));
   cocoStraw.position.set(0.07, 1.1, 0.2); cocoStraw.rotation.z = -0.28; g.add(cocoStraw);
   g.position.set(x, 0, z); g.rotation.y = rot;
   parent.add(g);
@@ -2409,9 +2409,9 @@ function addBalloonCluster(parent, x, y, z, colors = ['#FF4FA3', '#FFD600', '#00
 // ── ป้อมไลฟ์การ์ด (หอไม้สีสด ด้านหลังขวา) ──
 function addLifeguardTower(parent, x, z, rotY = 0, s = 1) {
   const g = new THREE.Group();
-  const wood = new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.75 });
-  const woodWarm = new THREE.MeshStandardMaterial({ color: '#b45309', roughness: 0.8 });
-  const red = new THREE.MeshStandardMaterial({ color: '#ef4444', roughness: 0.55 });
+  const wood = new THREE.MeshStandardMaterial({ color: '#f7f3ea', roughness: 0.78 });
+  const woodWarm = new THREE.MeshStandardMaterial({ color: '#b89a76', roughness: 0.82 });
+  const red = new THREE.MeshStandardMaterial({ color: '#e3a09a', roughness: 0.6 });
   const dark = new THREE.MeshStandardMaterial({ color: '#0B0B12', roughness: 0.7 });
   const legH = 1.45, px = 0.62;
   for (const lx of [-px, px]) for (const lz of [-px, px]) {
@@ -2455,7 +2455,7 @@ function addLifeguardTower(parent, x, z, rotY = 0, s = 1) {
   const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 1.25, 6), dark);
   pole.position.set(0, legH + 2.3, 0); g.add(pole);
   const flagShape = new THREE.Shape(); flagShape.moveTo(0, 0); flagShape.lineTo(0.55, 0.14); flagShape.lineTo(0, 0.28); flagShape.closePath();
-  const flag = new THREE.Mesh(new THREE.ShapeGeometry(flagShape), new THREE.MeshStandardMaterial({ color: '#FF3B30', side: THREE.DoubleSide, roughness: 0.5 }));
+  const flag = new THREE.Mesh(new THREE.ShapeGeometry(flagShape), new THREE.MeshStandardMaterial({ color: '#e8a598', side: THREE.DoubleSide, roughness: 0.5 }));
   flag.position.set(0.03, legH + 2.25, 0); flag.userData = { isBuntingFlag: true, phase: 1.2, sway: 0.3 }; g.add(flag);
   const ring = new THREE.Mesh(new THREE.TorusGeometry(0.23, 0.07, 8, 18), new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.5 }));
   ring.position.set(-0.92, legH + 0.42, 0.35); ring.rotation.y = Math.PI / 2; g.add(ring);
@@ -2516,7 +2516,7 @@ function addHammock(parent, ax, az, bx, bz, postH = 1.85) {
 function hammockStripeTexture() {
   const c = document.createElement('canvas'); c.width = 256; c.height = 64;
   const x = c.getContext('2d');
-  const cols = ['#FF7A00', '#FFF7ED', '#00C2FF', '#FFF7ED', '#FF4FA3', '#FFF7ED', '#FFD600', '#FFF7ED'];
+  const cols = ['#e9b49f', '#FFF7ED', '#a9cfdc', '#FFF7ED', '#e8b6c8', '#FFF7ED', '#e9d8a6', '#FFF7ED'];
   const bw = 256 / cols.length;
   cols.forEach((col, i) => { x.fillStyle = col; x.fillRect(i * bw, 0, bw + 1, 64); });
   const t = new THREE.CanvasTexture(c);
@@ -2574,7 +2574,7 @@ function addFootprints(parent, x1, z1, x2, z2, steps = 7) {
   const len = Math.hypot(dx, dz) || 1;
   const nx = -dz / len, nz = dx / len;
   const ang = Math.atan2(dx, dz);
-  const mat = new THREE.MeshBasicMaterial({ color: '#b0834b', transparent: true, opacity: 0.32, depthWrite: false });
+  const mat = new THREE.MeshBasicMaterial({ color: '#b59a72', transparent: true, opacity: 0.24, depthWrite: false });
   const geo = new THREE.CircleGeometry(0.16, 12);
   for (let i = 0; i < steps; i++) {
     const tt = (i + 0.5) / steps;
@@ -2723,7 +2723,7 @@ function buildAtollIsland(parent) {
 
 // ── ที่วางแก้ว/มะพร้าวบนเคาน์เตอร์บาร์ ──
 function addBarDrinks(parent, y, z) {
-  const cols = ['#fb923c', '#f472b6', '#22d3ee', '#fde047'];
+  const cols = ['#f3b58c', '#e8a9b8', '#9fd0dd', '#f1df9a'];
   cols.forEach((col, i) => {
     const gx = -0.95 + i * 0.34;
     const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.058, 0.24, 10), new THREE.MeshStandardMaterial({ color: col, roughness: 0.3, transparent: true, opacity: 0.92 }));
@@ -2732,26 +2732,26 @@ function addBarDrinks(parent, y, z) {
     straw.position.set(gx + 0.03, y + 0.27, z + (i % 2) * 0.08); straw.rotation.z = -0.25; parent.add(straw);
   });
   // มะพร้าว + สับปะรด
-  const coco = new THREE.Mesh(new THREE.SphereGeometry(0.17, 14, 10), new THREE.MeshStandardMaterial({ color: '#65a30d', roughness: 0.7 }));
+  const coco = new THREE.Mesh(new THREE.SphereGeometry(0.17, 14, 10), new THREE.MeshStandardMaterial({ color: '#86a873', roughness: 0.7 }));
   coco.position.set(0.55, y + 0.16, z); coco.castShadow = true; parent.add(coco);
   const cocoTop = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.04, 12), new THREE.MeshStandardMaterial({ color: '#fef9c3', roughness: 0.5 }));
   cocoTop.position.set(0.55, y + 0.32, z); parent.add(cocoTop);
-  const straw2 = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.36, 5), new THREE.MeshStandardMaterial({ color: '#FF2D87', roughness: 0.5 }));
+  const straw2 = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.36, 5), new THREE.MeshStandardMaterial({ color: '#e8a9b8', roughness: 0.5 }));
   straw2.position.set(0.6, y + 0.48, z); straw2.rotation.z = -0.3; parent.add(straw2);
-  const pine = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 0.3, 10), new THREE.MeshStandardMaterial({ color: '#eab308', roughness: 0.6 }));
+  const pine = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 0.3, 10), new THREE.MeshStandardMaterial({ color: '#dfc58a', roughness: 0.65 }));
   pine.position.set(1.02, y + 0.17, z); parent.add(pine);
-  const leaves = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.26, 6), new THREE.MeshStandardMaterial({ color: '#16a34a', roughness: 0.6 }));
+  const leaves = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.26, 6), new THREE.MeshStandardMaterial({ color: '#8bae7d', roughness: 0.65 }));
   leaves.position.set(1.02, y + 0.44, z); parent.add(leaves);
 }
 
 // ── ซุ้มบาร์ทิกี้ริมชายหาด (เสาไผ่ หลังคาจาก แผงไม้ เคาน์เตอร์ เก้าอี้ 3 ตัว + ป้าย TIKI BAR + ไฟประดับ) ──
 function addTikiBar(parent, x, z, rotY = 0) {
   const g = new THREE.Group();
-  const bamboo = new THREE.MeshStandardMaterial({ color: '#b45309', roughness: 0.82 });
-  const bambooLight = new THREE.MeshStandardMaterial({ color: '#d59a55', roughness: 0.8 });
-  const thatchTex = tentStripeTexture('#e2b071', '#c98a3e');
-  const thatch = new THREE.MeshStandardMaterial({ color: '#e2b071', roughness: 0.92, map: thatchTex });
-  const thatchDark = new THREE.MeshStandardMaterial({ color: '#c98a3e', roughness: 0.94, map: thatchTex });
+  const bamboo = new THREE.MeshStandardMaterial({ color: '#b89a76', roughness: 0.84 });
+  const bambooLight = new THREE.MeshStandardMaterial({ color: '#cdb391', roughness: 0.82 });
+  const thatchTex = tentStripeTexture('#eadbc3', '#dbc9ad');
+  const thatch = new THREE.MeshStandardMaterial({ color: '#eadbc3', roughness: 0.92, map: thatchTex });
+  const thatchDark = new THREE.MeshStandardMaterial({ color: '#d8c4a6', roughness: 0.94, map: thatchTex });
   // เสาไผ่ 4 ต้น
   for (const [px, pz] of [[-1.45, -0.62], [1.45, -0.62], [-1.45, 0.62], [1.45, 0.62]]) {
     const post = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.09, 2.35, 8), bamboo);
@@ -2766,7 +2766,7 @@ function addTikiBar(parent, x, z, rotY = 0) {
   roof1.rotation.y = Math.PI / 4; roof1.position.y = 2.78; roof1.castShadow = true; g.add(roof1);
   const roof2 = new THREE.Mesh(new THREE.ConeGeometry(1.55, 0.62, 4), thatchDark);
   roof2.rotation.y = Math.PI / 4; roof2.position.y = 3.28; roof2.castShadow = true; g.add(roof2);
-  const knob = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 8), new THREE.MeshStandardMaterial({ color: '#FFD600', roughness: 0.4 }));
+  const knob = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 8), new THREE.MeshStandardMaterial({ color: '#f1dfbd', roughness: 0.45 }));
   knob.position.y = 3.65; g.add(knob);
   // กันสาดจากด้านหน้า (ชายคา)
   const valance = new THREE.Mesh(new THREE.BoxGeometry(3.15, 0.26, 0.12), thatch);
@@ -2777,20 +2777,20 @@ function addTikiBar(parent, x, z, rotY = 0) {
     slat.position.set(-1.2 + i * 0.3, 0.55, -0.6); slat.castShadow = true; g.add(slat);
   }
   // เคาน์เตอร์บาร์
-  const counterTop = new THREE.Mesh(new THREE.BoxGeometry(2.95, 0.14, 0.68), new THREE.MeshStandardMaterial({ color: '#8a5524', roughness: 0.75 }));
+  const counterTop = new THREE.Mesh(new THREE.BoxGeometry(2.95, 0.14, 0.68), new THREE.MeshStandardMaterial({ color: '#b89a76', roughness: 0.8 }));
   counterTop.position.set(0, 1.05, 0.3); counterTop.castShadow = true; counterTop.receiveShadow = true; g.add(counterTop);
-  const front = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.92, 0.09), new THREE.MeshStandardMaterial({ color: '#a16207', roughness: 0.85 }));
+  const front = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.92, 0.09), new THREE.MeshStandardMaterial({ color: '#a98c6b', roughness: 0.86 }));
   front.position.set(0, 0.54, 0.63); front.castShadow = true; g.add(front);
   for (let i = 0; i < 8; i++) {
     const trim = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.9, 0.1), i % 2 ? thatchDark : bambooLight);
     trim.position.set(-1.26 + i * 0.36, 0.54, 0.64); g.add(trim);
   }
   // ป้าย TIKI BAR ด้านหน้า
-  const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.95, 0.69), new THREE.MeshBasicMaterial({ map: woodSignTexture('TIKI BAR', 'เครื่องดื่มสดชื่น', '#FFD600') }));
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.95, 0.69), new THREE.MeshBasicMaterial({ map: woodSignTexture('TIKI BAR', 'เครื่องดื่มสดชื่น', '#f2e2c4') }));
   sign.position.set(0, 1.78, 0.72); g.add(sign);
   addBarDrinks(g, 1.12, 0.28);
   // เก้าอี้ไม้ 3 ตัวหน้าเคาน์เตอร์
-  const seatCols = ['#FF4FA3', '#FFD600', '#00C2FF'];
+  const seatCols = ['#e8b4a6', '#f1dfbd', '#a9cbd9'];
   for (let i = 0; i < 3; i++) {
     const sx = -0.85 + i * 0.85;
     const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 0.62, 8), bamboo);
@@ -2808,8 +2808,8 @@ function addTikiBar(parent, x, z, rotY = 0) {
 // ── ร้านเช่าเซิร์ฟบอร์ด (ชั้นไม้ + บอร์ด 3 แผ่นตั้งโชว์ + ห่วงชูชีพ + ป้าย) ──
 function addSurfRack(parent, x, z, rotY = 0) {
   const g = new THREE.Group();
-  const wood = new THREE.MeshStandardMaterial({ color: '#8a5524', roughness: 0.82 });
-  const woodL = new THREE.MeshStandardMaterial({ color: '#d59a55', roughness: 0.8 });
+  const wood = new THREE.MeshStandardMaterial({ color: '#b89a76', roughness: 0.84 });
+  const woodL = new THREE.MeshStandardMaterial({ color: '#cdb391', roughness: 0.82 });
   for (const px of [-1.05, 1.05]) {
     const post = new THREE.Mesh(new THREE.BoxGeometry(0.14, 2.35, 0.14), wood);
     post.position.set(px, 1.175, 0); post.castShadow = true; g.add(post);
@@ -2819,9 +2819,9 @@ function addSurfRack(parent, x, z, rotY = 0) {
   const lowBar = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.11, 0.16), wood);
   lowBar.position.set(0, 0.45, 0); g.add(lowBar);
   const boards = [
-    [-0.72, '#00C2FF', '#FFD600', -0.14],
-    [0.0, '#FFD600', '#FF4FA3', 0.03],
-    [0.72, '#FF4FA3', '#ffffff', 0.15],
+    [-0.72, '#a9d6e5', '#fff7ed', -0.14],
+    [0.0, '#f2e2c4', '#e9b8a1', 0.03],
+    [0.72, '#eab0a0', '#fff7ed', 0.15],
   ];
   boards.forEach(([bx, col, stripe, tilt], i) => {
     const board = new THREE.Mesh(new THREE.CapsuleGeometry(0.32, 1.65, 6, 14), new THREE.MeshStandardMaterial({ color: col, roughness: 0.32 }));
@@ -2829,13 +2829,13 @@ function addSurfRack(parent, x, z, rotY = 0) {
     const st = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.55, 0.06), new THREE.MeshStandardMaterial({ color: stripe, roughness: 0.4 }));
     st.position.set(bx - tilt * 1.1, 1.42, 0.2 + i * 0.035); st.rotation.z = tilt; g.add(st);
   });
-  const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.65, 0.58), new THREE.MeshBasicMaterial({ map: woodSignTexture('SURF RENT', 'เช่าบอร์ดโต้คลื่น', '#00C2FF') }));
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.65, 0.58), new THREE.MeshBasicMaterial({ map: woodSignTexture('SURF RENT', 'เช่าบอร์ดโต้คลื่น', '#f2e2c4') }));
   sign.position.set(0, 2.36, 0.1); g.add(sign);
   // ห่วงชูชีพข้างชั้น
   const ring = new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.075, 8, 20), new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.5 }));
   ring.position.set(-1.3, 1.25, 0.15); g.add(ring);
   for (let k = 0; k < 4; k++) {
-    const seg = new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.079, 8, 6, 0.45), new THREE.MeshStandardMaterial({ color: '#FF3B30', roughness: 0.5 }));
+    const seg = new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.079, 8, 6, 0.45), new THREE.MeshStandardMaterial({ color: '#e8a598', roughness: 0.5 }));
     seg.position.copy(ring.position); seg.rotation.z = k * Math.PI / 2 + 0.2; g.add(seg);
   }
   g.position.set(x, 0, z); g.rotation.y = rotY;
@@ -2957,8 +2957,8 @@ function addFestivalTent(parent, x, z, rotY = 0, c1 = '#FF4FA3', c2 = '#FFF7ED')
 // ── ลังไม้ซ้อน (ของ.props ตกแต่งมุมฉาก) ──
 function addCrateStack(parent, x, z, rot = 0) {
   const g = new THREE.Group();
-  const woodM = new THREE.MeshStandardMaterial({ color: '#b45309', roughness: 0.85 });
-  const trim = new THREE.MeshStandardMaterial({ color: '#78350f', roughness: 0.85 });
+  const woodM = new THREE.MeshStandardMaterial({ color: '#b89a76', roughness: 0.86 });
+  const trim = new THREE.MeshStandardMaterial({ color: '#8d755a', roughness: 0.86 });
   const crate = (cx, cy, cz, s, r) => {
     const c = new THREE.Mesh(new THREE.BoxGeometry(s, s, s), woodM);
     c.position.set(cx, cy, cz); c.rotation.y = r; c.castShadow = true; c.receiveShadow = true; g.add(c);
@@ -3180,11 +3180,7 @@ export function buildLobby(activeMode = MODES[0], initialSettings = null) {
     rock.castShadow = true; rock.receiveShadow = true;
     g.add(rock);
   });
-  // ปาล์มเตี้ยลง + ชิดขอบซ้าย/ขวา (อยู่ระดับเส้นขอบฟ้า ไม่ชูขึ้นไปกลางฟ้า)
-  addPalm(g, -11.9, -2.5, 0.92, 0.2, 0.45);
-  addPalm(g, -11.0, -3.3, 0.72, 0.12, 0.38);
-  addPalm(g, 11.9, -2.5, 0.9, -0.2, 0.45);
-  addPalm(g, 11.0, -3.3, 0.7, -0.12, 0.38);
+  // (ไม่มีปาล์มกระจัดกระจายริมหัวหาด — รวมเป็นคู่หลังกลุ่มพร็อพซ้าย/ขวาแทน)
   const poleL = addBuntingPole(g, -11.3, -3.6, 3.2);
   const poleR = addBuntingPole(g, 11.3, -3.6, 3.2);
 
@@ -3214,103 +3210,47 @@ export function buildLobby(activeMode = MODES[0], initialSettings = null) {
   buildReadyDeck(g);
   rebuildReadyZone(g, activeMode);
 
-  // ── 9. TIKI BEACH FESTIVAL — ของตกแต่งเต็มฉากหน้า/ข้าง/หลัง (เกาะกลม + ซุ้ม + บาร์ + เต็นท์ + ร้านเซิร์ฟ) ──
-  // 9.1 ทางเข้าเทศกาล: ซุ้ม ALOHA BEACH + คบเพลิงทิกี้ 4 ต้น + รอยเท้านำทาง
-  addFestivalArch(g, 0, 8.45, 6.8, 3.05);
-  addTikiTorch(g, -2.8, 7.6, 2.0);
-  addTikiTorch(g, 2.8, 7.6, 2.0);
-  addTikiTorch(g, -2.8, 9.55, 1.95);
-  addTikiTorch(g, 2.8, 9.55, 1.95);
-  addFootprints(g, 0, 9.95, 0, 6.45, 7);
-  // 9.2 ซุ้มไฟประดับ + ลูกโป่ง ระหว่างซุ้มประตูกับบันไดลาน READY
-  addLanternPost(g, -4.95, 6.85, 2.55);
-  addLanternPost(g, 4.95, 6.85, 2.55);
-  addStringLights(g, -4.95, 2.5, 6.85, 4.95, 2.5, 6.85, 0.42, 13);
-  addBalloonCluster(g, -4.95, 3.0, 6.85, ['#FF4FA3', '#FFD600', '#00E5FF'], 0.95);
-  addBalloonCluster(g, 4.95, 3.0, 6.85, ['#8B5CF6', '#FF7A00', '#22C55E'], 0.95);
+  // ── 9. จัดฉาก Negative Space 40%: ด้านหน้าลาน READY โล่ง + พร็อพ 2 กลุ่ม (ซ้ายบาร์/พักผ่อน · ขวากิจกรรม) + ปาล์มคู่หลังกลุ่ม ──
+  // 9.1 ทางเดินหน้าเวที: ทรายโล่ง มีเพียงรอยเท้าจาง ๆ นำไปบันได READY (ไม่มีซุ้ม/คบเพลิง/เสาไฟ/พรมขวางทาง)
+  addFootprints(g, 0, 9.7, 0, 6.45, 6);
 
-  // 9.3 ฝั่งซ้าย-หน้า: บาร์ทิกี้ + ลังไม้ + ชุดปิกนิก + ร่มชมพู/โต๊ะเครื่องดื่ม
-  addTikiBar(g, -9.25, 8.95, 0.55);
-  addCrateStack(g, -11.55, 9.6, 0.35);
-  addBeachTowel(g, -6.35, 9.85, 0.22, '#00C2FF', '#FFFDF7');
-  addCooler(g, -5.45, 10.15, -0.3, '#00B8D9');
-  addBoombox(g, -6.55, 10.55, 0.4);
-  addBeachBag(g, -7.35, 9.55, -0.2, '#FF4FA3');
-  addBeachBall(g, -4.85, 10.65);
-  // ซุ้มเต็นท์เทศกาลฝั่งซ้ายกลาง (ฉากข้างมีมิติ)
-  addFestivalTent(g, -10.9, 1.5, 0.35, '#FF4FA3', '#FFF7ED');
-  addCrateStack(g, -13.05, 2.95, -0.2);
-  // ร่มชมพู + เก้าอี้ + โต๊ะเครื่องดื่ม (มุมพักซ้ายกลาง-หน้า)
-  addUmbrella(g, -12.35, 5.45, '#FF2D87', 1.02);
-  addDeckChair(g, -11.35, 6.05, 0.55, '#FFD600');
-  addDrinkTable(g, -12.45, 6.55, 0.2);
-  addBeachBall(g, -11.25, 5.2);
-  // ปาล์มใหญ่เอนเข้าหาลาน (ซ้าย)
-  addDune(g, -13.3, 4.1, 1.2, 0.32, 1.0, '#fde68a');
-  addPalm(g, -13.25, 4.05, 1.18, 0.42, 0.05);
+  // 9.2 กลุ่มซ้าย (8–10 นาฬิกา): Tiki Bar + ลังไม้ + กล่องเย็น + ร่มชมพูพาสเทล/เก้าอี้ 2 ตัว/โต๊ะเครื่องดื่ม + ปาล์มคู่ด้านหลัง
+  addTikiBar(g, -8.9, 8.25, 0.55);
+  addCrateStack(g, -10.85, 8.95, 0.35);
+  addCooler(g, -7.75, 9.35, 0.2, '#9fc3d4');
+  addUmbrella(g, -11.6, 5.85, '#f2b8c6', 1.02);
+  addDeckChair(g, -10.55, 6.55, 0.55, '#f1e3c6');
+  addDeckChair(g, -12.15, 6.85, 0.35, '#a9cbd9');
+  addDrinkTable(g, -12.35, 5.6, 0.2);
+  addDune(g, -12.8, 3.55, 1.25, 0.3, 1.0, '#f5e3c2');
+  addPalm(g, -12.75, 3.5, 1.18, 0.4, 0.04);
+  addPalm(g, -11.75, 4.05, 0.78, 0.26, 0.04);
+  addTropicalBush(g, -13.55, 4.35, 0.6, '#f3c7d2');
+  addTropicalBush(g, -10.15, 9.95, 0.5, '#f3d7a4');
 
-  // 9.4 ฝั่งขวา-หน้า: ร้านเช่าเซิร์ฟบอร์ด + มุมถ่ายรูป + ร่มฟ้า/เก้าอี้ + ปราสาททราย/ผ้าเช็ดตัว
-  addSurfRack(g, 9.05, 9.15, -0.5);
-  addUmbrella(g, 11.95, 10.05, '#00C2FF', 0.95);
-  addDeckChair(g, 11.15, 10.4, -0.55, '#FF4FA3');
-  addDrinkTable(g, 10.0, 11.1, -0.25);
-  addBeachBall(g, 9.9, 10.35);
-  addDune(g, 11.55, 6.2, 1.35, 0.36, 1.12, '#fde68a');
-  addPalm(g, 11.4, 6.1, 1.32, -0.48, 0.05);
-  addBeachTowel(g, 10.35, 7.05, 0.14, '#FF3B30', '#FFFDF7');
-  addSandcastle(g, 11.5, 8.2, 0.98);
-  addBeachBag(g, 10.15, 8.05, 0.3, '#FFD600');
-  addCrab(g, 10.55, 8.95, '#FF3B30');
-  addShell(g, 9.2, 7.05, '#FFB4C8', 0.7, 1.25);
-
-  // 9.5 ฝั่งขวากลาง-หลัง: ป้อมไลฟ์การ์ด + เปลญวน + ลังไม้
-  addLifeguardTower(g, 8.85, -2.1, -0.32, 0.95);
+  // 9.3 กลุ่มขวา (2–4 นาฬิกา): ร้านเซิร์ฟบอร์ดพาสเทล + ปราสาททราย/ผ้าเช็ดตัว/ลูกบอล + เปลญวน/ไลฟ์การ์ด + ปาล์มคู่ด้านหลัง
+  addSurfRack(g, 9.15, 8.35, -0.5);
+  addDune(g, 12.25, 3.55, 1.2, 0.3, 0.98, '#f5e3c2');
+  addPalm(g, 12.85, 3.3, 1.15, -0.4, 0.04);
+  addPalm(g, 11.85, 3.85, 0.78, -0.26, 0.04);
+  addBeachTowel(g, 10.45, 6.25, 0.12, '#a9cfdc', '#fbf3e4');
+  addSandcastle(g, 11.4, 7.65, 0.96);
+  addBeachBag(g, 10.25, 7.65, 0.3, '#ecd9b0');
+  addCrab(g, 10.55, 8.5, '#e59a88');
+  addBeachBall(g, 10.65, 9.45);
   addHammock(g, 8.7, 0.95, 10.95, 3.85, 1.82);
-  addCrateStack(g, 12.55, -0.75, 0.2);
-  addTropicalBush(g, 8.2, 0.3, 0.62, '#FF4FA3');
-  addTropicalBush(g, 10.1, 4.55, 0.58, '#FFD600');
+  addLifeguardTower(g, 8.85, -2.1, -0.32, 0.95);
+  addTropicalBush(g, 13.25, 4.55, 0.58, '#f3d7a4');
+  addTropicalBush(g, 11.45, 9.75, 0.48, '#f3c7d2');
 
-  // 9.6 ปาล์ม + พุ่มไม้ดอก + โขดหิน ล้อมรอบเกาะ (เห็นทะเล/โขดหินทุกด้านเวลาเลื่อนกล้อง)
-  addPalm(g, -14.15, 1.3, 0.92, 0.28, 0.04);
-  addPalm(g, 14.25, 1.55, 0.95, -0.28, 0.04);
-  addTropicalBush(g, -12.5, 2.95, 0.76, '#FFD600');
-  addTropicalBush(g, -12.55, 6.85, 0.7, '#FFF7ED');
-  addTropicalBush(g, -8.05, 6.45, 0.6, '#FFD600');
-  addTropicalBush(g, -8.1, 10.9, 0.62, '#FF4FA3');
-  addTropicalBush(g, 8.05, 10.95, 0.62, '#FFD600');
-  addTropicalBush(g, 12.75, 6.75, 0.72, '#FF4FA3');
-  addTropicalBush(g, 13.35, 2.65, 0.74, '#FFF7ED');
-  addTropicalBush(g, 12.9, 0.15, 0.65, '#FF4FA3');
-  addTropicalBush(g, -13.25, -0.35, 0.68, '#FF4FA3');
-  // โขดหินมนริมน้ำรอบเกาะ
-  addSmoothRocks(g, [-14.75, 11.55, 0.62], [-15.35, 12.05, 0.38], [-14.2, 12.15, 0.3]);
-  addSmoothRocks(g, [14.35, 11.3, 0.65], [15.0, 11.85, 0.4], [13.75, 11.95, 0.32]);
-  addSmoothRocks(g, [-16.6, 4.6, 0.5], [-17.15, 4.1, 0.32]);
-  addSmoothRocks(g, [16.75, 4.9, 0.55], [17.25, 4.35, 0.34]);
+  // 9.4 ห่วงยางพาสเทลลอยน้ำข้างกลุ่มขวา (รวมไว้ฝั่งเดียว ไม่กระจายรอบเกาะ)
+  addDonutFloat(g, 13.4, 10.05, '#f4b6a9');
+  addDonutFloat(g, 14.2, 9.15, '#a9d3e0');
 
-  // 9.7 หอย/ดาวทะเลกระจายบนทรายหน้าเวที (เติมช่องว่างด้วยของชิ้นเล็กหลายจุด)
-  addStarfish(g, 1.55, 6.35, 0.32, '#FFD600', 0.4);
-  addStarfish(g, 4.3, 6.75, 0.3, '#FF7A00', 0.9);
-  addShell(g, 1.95, 7.6, '#FFB4C8', 0.5, 1.25);
-  addShell(g, -0.85, 8.95, '#FFE58A', 2.2, 1.2);
-  addStarfish(g, -4.15, 7.1, 0.28, '#FF4FA3', 0.6);
-  addStarfish(g, 5.25, 9.2, 0.3, '#FFD600', 0.2);
-  addShell(g, -5.65, 8.25, '#FFB4C8', 1.1, 1.25);
-  addShell(g, 6.4, 7.9, '#FFE58A', 0.4, 1.2);
-  addStarfish(g, 7.35, 10.9, 0.3, '#FF7A00', 0.8);
-  addStarfish(g, -7.55, 8.55, 0.28, '#FFD600', 0.3);
-  addShell(g, 0.9, 10.45, '#FFB4C8', 1.5, 1.15);
-  addShell(g, -1.1, 11.05, '#FFE58A', 0.3, 1.1);
-  addStarfish(g, -5.25, 6.55, 0.24, '#FFD600', 0.9);
-  addStarfish(g, 5.6, 8.05, 0.24, '#FF4FA3', 0.5);
-  addStarfish(g, -10.85, -2.3, 0.3, '#FFD600', 0.9);
-  addShell(g, 11.0, -2.05, '#FFB4C8', 0.6, 1.25);
-
-  // 9.8 ห่วงยางลอยน้ำ (หลังท่าเรือ + หน้าข้างเกาะ) + ทุ่นสี
-  addDonutFloat(g, -4.4, -6.7, '#FF4FA3');
-  addDonutFloat(g, 5.6, -7.4, '#00E5FF');
-  addDonutFloat(g, 13.4, 11.7, '#FFD600');
-  addDonutFloat(g, -13.25, 12.15, '#FF4FA3');
+  // 9.5 ของชิ้นเล็กเฉพาะในกลุ่ม (ไม่กระจายริมเกาะ)
+  addStarfish(g, 10.85, 6.05, 0.22, '#e9d2a0', 0.5);
+  addShell(g, 11.95, 8.4, '#f0d9d2', 0.6, 1.1);
+  addShell(g, -9.85, 7.1, '#ecdfc8', 0.4, 1.1);
 
   // ── 10. ชีวิตริมทะเล: นกนางนวลบินวน • ปลากระโดด • ว่าว • ประกายน้ำ ──
   addSeagull(g, { cx: 0, cz: -15, rx: 7.5, rz: 3.4, y: 6.2, speed: 0.46, phase: 0, size: 1.3 });
