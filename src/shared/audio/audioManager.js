@@ -229,6 +229,7 @@ export const sfx = {
 let bgmSrc = null;
 let bgmGain = null;
 let _bgmId = null;  // which bgm is playing
+let _lastBgmId = null;  // เพลงล่าสุดที่ควรเล่น (คงไว้เพื่อเล่นต่อหลังปิด→เปิดเสียง)
 
 const bgmPatterns = {
   // home: เพลงสั้นจบสมบูรณ์ 3 ท่อน (A–B–C) โทนมาร์มบา/อูคูเลเล่สดใส — ท่อน C ปิดด้วย cadence G→C แบบนุ่มนวล
@@ -376,6 +377,7 @@ const bgmPatterns = {
 let bgmStop = null;
 
 function playBGM(id) {
+  if (id && bgmPatterns[id]) _lastBgmId = id;   // จำเพลงปัจจุบันไว้เสมอ แม้ตอนปิดเสียง
   if (id === _bgmId) return;
   stopBGM();
   if (!_musicOn) return;
@@ -386,6 +388,10 @@ function playBGM(id) {
     bgmStop = pattern(c);
     _bgmId = id;
   }
+}
+function resumeBGM() {
+  if (!_musicOn || _bgmId) return;
+  if (_lastBgmId && bgmPatterns[_lastBgmId]) playBGM(_lastBgmId);
 }
 
 function stopBGM() {
@@ -407,7 +413,7 @@ export const audio = {
   saveSettings,
 
   set sfxOn(v) { _sfxOn = !!v; applySettings(); saveSettings(); },
-  set musicOn(v) { _musicOn = !!v; applySettings(); saveSettings(); if (!v) stopBGM(); else if (_bgmId) playBGM(_bgmId); },
+  set musicOn(v) { _musicOn = !!v; applySettings(); saveSettings(); if (!v) stopBGM(); else resumeBGM(); },
   set sfxVol(v) { _sfxVol = Math.min(1, Math.max(0, Number(v))); applySettings(); saveSettings(); },
   set musicVol(v) { _musicVol = Math.min(1, Math.max(0, Number(v))); applySettings(); saveSettings(); },
 
@@ -417,7 +423,12 @@ export const audio = {
   // master toggle / unmute
   toggle() {
     if (_sfxOn || _musicOn) { _sfxOn = false; _musicOn = false; stopBGM(); }
-    else { _sfxOn = true; _musicOn = true; }
+    else {
+      _sfxOn = true; _musicOn = true;
+      applySettings(); saveSettings();
+      resumeBGM();          // เปิดเสียงกลับ → เล่นเพลงเดิมต่อทันที
+      return;
+    }
     applySettings(); saveSettings();
   },
 };
