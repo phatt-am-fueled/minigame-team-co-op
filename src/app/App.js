@@ -920,6 +920,42 @@ function renderHome() {
       renderJoin();
     },
   }));
+  mountHomeAudioTools();
+}
+
+// ── ปุ่มเสียงหน้า home: 🔊 ปิด/เปิดเสียงด่วน + ⚙ ตั้งค่าเสียง ──
+function mountHomeAudioTools() {
+  const scr = sm.root && sm.root.firstChild;
+  if (!scr || phase !== 'home') return;
+  if (scr.querySelector('.home-audio-tools')) { refreshHomeAudioTools(); return; }
+  const box = document.createElement('div');
+  box.className = 'home-audio-tools';
+  box.innerHTML = '<button type="button" class="hat-btn hat-mute" aria-label="เปิด/ปิดเสียง" title="ปิดเสียง">'
+    + '<svg viewBox="0 0 24 24" width="23" height="23" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path class="wave" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path class="slash" d="M4 4l16 16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg></button>'
+    + '<button type="button" class="hat-btn hat-set" aria-label="ตั้งค่าเสียง" title="ตั้งค่าเสียง">⚙</button>';
+  scr.appendChild(box);
+  box.querySelector('.hat-mute').addEventListener('click', () => {
+    audio.toggle();
+    refreshHomeAudioTools();
+    if (document.getElementById('audio-panel')) renderAudioPanel();
+    toast(audio.sfxOn || audio.musicOn ? '🔊 เปิดเสียง' : '🔇 ปิดเสียง', 800);
+  });
+  box.querySelector('.hat-set').addEventListener('click', () => {
+    if (document.getElementById('audio-panel')) { hideAudioPanel(); return; }
+    showAudioPanel();
+  });
+  refreshHomeAudioTools();
+}
+function refreshHomeAudioTools() {
+  const scr = sm.root && sm.root.firstChild;
+  if (!scr) return;
+  const mute = scr.querySelector('.home-audio-tools .hat-mute');
+  if (!mute) return;
+  const on = audio.sfxOn || audio.musicOn;
+  mute.title = on ? 'ปิดเสียง' : 'เปิดเสียง';
+  mute.classList.toggle('muted', !on);
+  const setBtn = scr.querySelector('.home-audio-tools .hat-set');
+  if (setBtn) setBtn.classList.toggle('open', !!document.getElementById('audio-panel'));
 }
 
 function renderJoin() {
@@ -2149,9 +2185,11 @@ function renderAudioPanel() {
         else audio.musicOn = false;
         renderAudioPanel();
       }
+      refreshHomeAudioTools();
     };
     s.addEventListener('input', update);
   });
+  refreshHomeAudioTools();
 }
 
 function onAudioPanelClick(e) {
@@ -2159,13 +2197,14 @@ function onAudioPanelClick(e) {
   if (!b || b.disabled) return;
   const act = b.dataset.act;
   if (act === 'close') { hideAudioPanel(); return; }
-  if (act === 'sfxToggle') { audio.sfxOn = !audio.sfxOn; renderAudioPanel(); return; }
-  if (act === 'musicToggle') { audio.musicOn = !audio.musicOn; renderAudioPanel(); return; }
+  if (act === 'sfxToggle') { audio.sfxOn = !audio.sfxOn; renderAudioPanel(); refreshHomeAudioTools(); return; }
+  if (act === 'musicToggle') { audio.musicOn = !audio.musicOn; renderAudioPanel(); refreshHomeAudioTools(); return; }
 }
 
 function hideAudioPanel() {
   const div = document.getElementById('audio-panel');
   if (div) div.remove();
+  refreshHomeAudioTools();
 }
 
 function showAudioPanel() {
