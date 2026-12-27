@@ -1970,9 +1970,19 @@ function setHostEditing(on) {
 }
 
 // ── ปุ่ม ? : ป๊อปอัปวิธีบังคับ (เดิน/กระโดด/กล้อง) — ซ่อนไว้ในปุ่มช่วยเหลือ ไม่เปลืองที่แผง ──
-const CTRL_MODAL_ROWS = [
-  { ico: '💻', name: 'คอม', items: [[['W', 'A', 'S', 'D'], 'เดิน'], [['Space'], 'กระโดด'], [['ลากเมาส์'], 'เลื่อนกล้อง'], [['Q', 'E'], 'หมุนตัว'], [['M'], 'เสียง']] },
-  { ico: '📱', name: 'มือถือ', items: [[['🕹️ จอยซ้าย'], 'เดิน'], [['⤒'], 'กระโดด'], [['👆 ลากจอ'], 'เลื่อนกล้อง']] },
+const CTRL_MODAL_GROUPS = [
+  { ico: '💻', name: 'คอมพิวเตอร์', items: [
+    { keys: ['W', 'A', 'S', 'D'], act: 'เดิน' },
+    { keys: ['Space'], act: 'กระโดด' },
+    { keys: ['ลากเมาส์'], act: 'เลื่อนกล้อง' },
+    { keys: ['Q', 'E'], act: 'หมุนตัว' },
+    { keys: ['M'], act: 'เปิด/ปิดเสียง' },
+  ] },
+  { ico: '📱', name: 'มือถือ', items: [
+    { keys: ['🕹️ จอยซ้าย'], act: 'เดิน' },
+    { keys: ['⤒'], act: 'กระโดด' },
+    { keys: ['👆 ลากจอ'], act: 'เลื่อนกล้อง' },
+  ] },
 ];
 function renderControlsModal() {
   let div = document.getElementById('controls-modal');
@@ -1982,25 +1992,34 @@ function renderControlsModal() {
     div.className = 'controls-modal';
     div.innerHTML = '<div class="cm-backdrop"></div><div class="cm-card" role="dialog" aria-label="วิธีบังคับ">'
       + '<div class="cm-head"><span class="cm-ico">?</span><span class="cm-title">วิธีบังคับ</span><button type="button" class="cm-close" aria-label="ปิด">✕</button></div>'
-      + '<div class="cm-grid"></div>'
-      + '<div class="cm-tip">👣 เดินเข้าโซน <b>READY</b> บนลานไม้  = พร้อมเล่น</div>'
+      + '<div class="cm-body"></div>'
+      + '<div class="cm-tip">👣 เดินเข้าโซน <b>READY</b> บนลานไม้ = พร้อมเล่น</div>'
       + '</div>';
     document.body.appendChild(div);
     div.addEventListener('click', (e) => { if (e.target === div || e.target.closest('.cm-backdrop') || e.target.closest('.cm-close')) closeControlsModal(); });
   }
-  const grid = div.querySelector('.cm-grid');
-  grid.replaceChildren();
-  for (const { ico, name, items } of CTRL_MODAL_ROWS) {
-    const row = document.createElement('div');
-    row.className = 'ctl-row';
-    const dev = document.createElement('span'); dev.className = 'ctl-dev'; dev.textContent = ico + ' ' + name; row.appendChild(dev);
-    for (const [keys, act] of items) {
-      const it = document.createElement('span'); it.className = 'ctl-item';
-      for (const k of keys) { const kb = document.createElement('kbd'); kb.className = 'ctl-k'; kb.textContent = k; it.appendChild(kb); }
-      const a = document.createElement('span'); a.className = 'ctl-act'; a.textContent = act; it.appendChild(a);
-      row.appendChild(it);
-    }
-    grid.appendChild(row);
+  const body = div.querySelector('.cm-body');
+  body.replaceChildren();
+  for (const { ico, name, items } of CTRL_MODAL_GROUPS) {
+    const grp = document.createElement('div');
+    grp.className = 'cm-group';
+    const gh = document.createElement('div');
+    gh.className = 'cm-group-head';
+    gh.textContent = ico + ' ' + name;
+    grp.appendChild(gh);
+    const ol = document.createElement('ol');
+    ol.className = 'cm-list';
+    items.forEach(({ keys, act }, i) => {
+      const li = document.createElement('li');
+      const num = document.createElement('span'); num.className = 'cm-num'; num.textContent = String(i + 1); li.appendChild(num);
+      const ks = document.createElement('span'); ks.className = 'cm-keys';
+      for (const k of keys) { const kb = document.createElement('kbd'); kb.className = 'cm-k' + (/^[A-Za-z0-9 ]{1,6}$/.test(k) ? '' : ' cm-txt'); kb.textContent = k; ks.appendChild(kb); }
+      li.appendChild(ks);
+      const ac = document.createElement('span'); ac.className = 'cm-act'; ac.textContent = act; li.appendChild(ac);
+      ol.appendChild(li);
+    });
+    grp.appendChild(ol);
+    body.appendChild(grp);
   }
   return div;
 }
