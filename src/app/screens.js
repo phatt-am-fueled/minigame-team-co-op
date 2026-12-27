@@ -408,6 +408,7 @@ export function lobbyHud({ players, room, me, myReady = false, teamMode = false,
   // ผู้เล่น
   const team = el('section', 'lp-card team-list');
   team.appendChild(el('div', 'team-title', 'ผู้เล่น'));
+  team.appendChild(el('div', 'team-rows'));
   root._teamList = team;
   root._teamMode = teamMode;
   root._bossMode = bossMode;
@@ -446,7 +447,9 @@ export function lobbyHud({ players, room, me, myReady = false, teamMode = false,
 
 function appendTeamRows(team, players, teamMode = false, bossMode = false) {
   const title = team.querySelector('.team-title');
-  for (const row of team.querySelectorAll('.team-row')) row.remove();
+  const rowsWrap = team.querySelector('.team-rows');
+  if (rowsWrap) rowsWrap.replaceChildren();
+  else for (const row of team.querySelectorAll('.team-row')) row.remove();
   const rows = [];
   for (const p of players) {
     const row = el('div', 'team-row' + (p.ready ? ' ready' : ''));
@@ -472,7 +475,10 @@ function appendTeamRows(team, players, teamMode = false, bossMode = false) {
       el('span', 'tt-main', 'ผู้เล่น ' + shown + '/12'),
       el('span', 'tt-ready', 'พร้อม ' + readyCnt)
     );
-    title.after(...rows);
+    if (rowsWrap) rowsWrap.append(...rows);
+    else title.after(...rows);
+  } else if (rowsWrap) {
+    rowsWrap.append(...rows);
   } else {
     rows.forEach((r) => team.appendChild(r));
   }
