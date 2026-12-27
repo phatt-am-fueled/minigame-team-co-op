@@ -40,15 +40,22 @@ let _musicOn = true;
 let _sfxVol = 0.48;
 let _musicVol = 0.22;
 
+const SETTINGS_VERSION = 2;   // v2: เลิกใช้ปุ่ม M (ล้างสถานะปิดเสียงค้างจากเวอร์ชันก่อนให้เสียงกลับมาเป็นค่าเริ่มต้น)
 function loadSettings() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
       const v = JSON.parse(raw);
-      _sfxOn = v.sfxOn ?? true;
-      _musicOn = v.musicOn ?? true;
-      _sfxVol = v.sfxVol ?? 0.48;
-      _musicVol = v.musicVol ?? 0.22;
+      if (v && v.v >= SETTINGS_VERSION) {
+        _sfxOn = v.sfxOn ?? true;
+        _musicOn = v.musicOn ?? true;
+        _sfxVol = v.sfxVol ?? 0.48;
+        _musicVol = v.musicVol ?? 0.22;
+      } else {
+        // ข้อมูลเก่า (ก่อนมี v): รีเซ็ตเป็นเปิดเสียงทั้งสองอย่าง แล้วบันทึกเป็น v2
+        _sfxOn = true; _musicOn = true; _sfxVol = 0.48; _musicVol = 0.22;
+        saveSettings();
+      }
     }
   } catch (_) { /* ignore */ }
   applySettings();
@@ -57,7 +64,7 @@ function loadSettings() {
 function saveSettings() {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify({
-      sfxOn: _sfxOn, musicOn: _musicOn, sfxVol: _sfxVol, musicVol: _musicVol,
+      v: SETTINGS_VERSION, sfxOn: _sfxOn, musicOn: _musicOn, sfxVol: _sfxVol, musicVol: _musicVol,
     }));
   } catch (_) { /* ignore */ }
 }
