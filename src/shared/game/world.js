@@ -743,69 +743,117 @@ function zoneTexture(w, d, color, label, sub) {
   return t;
 }
 
-// ── ลายบนลานไม้: มงกุฎ + คำ READY / TEAM A / TEAM B เรืองแสงจาง ๆ (แทนป้ายไม้ตั้งพื้น) ──
-// แคนวาสกว้าง 1024 × สูง 640 (วางบนระนาบลึก ~0.97 เท่าของกว้าง → ชดเชยกล้องก้มต่ำ ตัวหนังสือได้สัดส่วนบนจอ)
+// ── แผ่นป้ายมงกุฎ+คำบนลานไม้ (สไตล์เดียวกับ hero mode card: พื้นเข้ม + accent glow + ตัวหนังสือขาว) ──
+// canvas 1024×640 → plane กว้าง w × ลึก w*0.625 (แป้น); ตัวหนังสือใช้ plane กว้าง wl × ลึก wl*0.97 (ชดเชยกล้องก้มต่ำ)
+const READY_FONT = 'ui-sans-serif, "Apple Color Emoji", "Noto Color Emoji", sans-serif';
+function readyDeckPlateTexture(color = '#2BFFD0') {
+  const W = 1024, H = 640;
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const x = c.getContext('2d');
+  x.clearRect(0, 0, W, H);
+  const m = 44, r = 104, bw = W - m * 2, bh = H - m * 2;
+  // เงาเรืองแสง accent + แผ่นเข้มไล่เฉด
+  x.save();
+  x.shadowColor = color; x.shadowBlur = 46;
+  const g = x.createLinearGradient(m, m, W - m, H - m);
+  g.addColorStop(0, '#1b2730'); g.addColorStop(0.45, '#0d1017'); g.addColorStop(1, '#0B0B12');
+  x.fillStyle = g;
+  x.beginPath(); x.roundRect(m, m, bw, bh, r); x.fill();
+  x.restore();
+  // แสง accent จากมุมบนซ้าย (ในแผ่น)
+  x.save();
+  x.beginPath(); x.roundRect(m, m, bw, bh, r); x.clip();
+  const rg = x.createRadialGradient(m + bw * 0.18, m + 30, 10, m + bw * 0.18, m + 30, bw * 0.55);
+  rg.addColorStop(0, color); rg.addColorStop(0.28, color); rg.addColorStop(1, 'rgba(0,0,0,0)');
+  x.globalAlpha = 0.22; x.fillStyle = rg; x.fillRect(0, 0, W, H);
+  x.globalAlpha = 1;
+  // เส้นกริดจาง ๆ ให้ดูเป็นแผ่นไฟ LED
+  x.globalAlpha = 0.06; x.strokeStyle = '#ffffff'; x.lineWidth = 1.5;
+  for (let gy = m + 34; gy < H - m; gy += 34) { x.beginPath(); x.moveTo(m + 1, gy); x.lineTo(W - m - 1, gy); x.stroke(); }
+  x.globalAlpha = 1;
+  x.restore();
+  // ขอบ accent หนา + ขอบขาวบางด้านใน
+  x.lineWidth = 13; x.strokeStyle = color; x.lineJoin = 'round';
+  x.beginPath(); x.roundRect(m, m, bw, bh, r); x.stroke();
+  x.globalAlpha = 0.4; x.lineWidth = 3.5; x.strokeStyle = '#ffffff';
+  x.beginPath(); x.roundRect(m + 22, m + 22, bw - 44, bh - 44, r - 20); x.stroke();
+  x.globalAlpha = 1;
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
 function readyDeckLabelTexture(label = 'READY', color = '#2BFFD0') {
   const W = 1024, H = 640;
   const c = document.createElement('canvas'); c.width = W; c.height = H;
   const x = c.getContext('2d');
-  const cx = W / 2, cy = H / 2 + 28;
+  const cx = W / 2 + 5, cy = H / 2 + 4;
   x.clearRect(0, 0, W, H);
-  // วงแหวนจางรอบลาย
-  x.lineWidth = 5; x.strokeStyle = 'rgba(255,255,255,0.16)';
-  x.beginPath(); x.ellipse(cx, cy - 12, 452, 252, 0, 0, Math.PI * 2); x.stroke();
-  x.globalAlpha = 0.42; x.lineWidth = 3; x.strokeStyle = color;
-  x.beginPath(); x.ellipse(cx, cy - 12, 408, 222, 0, 0, Math.PI * 2); x.stroke();
-  x.globalAlpha = 1;
-  // มงกุฎเล็กด้านบน
-  x.save(); x.translate(cx, cy - 132); x.scale(1, 0.92);
-  drawCrownGlyph(x, 0, 0, 38, 'rgba(255,255,255,0.5)');
+  // มงกุฎด้านบน (ขาว + accent glow)
+  x.save();
+  x.shadowColor = color; x.shadowBlur = 18;
+  x.translate(cx, cy - 128); x.scale(1, 0.94);
+  drawCrownGlyph(x, 0, 0, 46, '#ffffff');
   x.restore();
-  // คำหลัก: เรืองแสง accent + ตัวอักษรขาวนวล (ไม่ดำทึบแบบป้ายโฆษณา)
+  x.save(); x.shadowColor = color; x.shadowBlur = 20;
+  x.strokeStyle = color; x.lineWidth = 5; x.globalAlpha = 0.9;
+  x.translate(cx, cy - 128); x.scale(1, 0.94);
+  x.beginPath();
+  drawCrownOutline(x, 46);
+  x.stroke();
+  x.restore();
+  // คำหลัก: accent glow หนา + ตัวอักษรขาวสว่าง
   let fs = 200;
   const maxW = 860;
   x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round';
-  const setFont = () => { x.font = '900 ' + fs + 'px ' + READY_FONT; x.letterSpacing = '10px'; };
+  const setFont = () => { x.font = '900 ' + fs + 'px ' + READY_FONT; x.letterSpacing = '12px'; };
   setFont();
   if (x.measureText(label).width > maxW) { fs = Math.floor(fs * maxW / x.measureText(label).width); setFont(); }
-  const ty = cy + 22;
-  // ชั้นเรืองแสง (shadow blur สี accent)
+  const ty = cy + 26;
+  // glow 2 ชั้น
   x.save();
-  x.shadowColor = color; x.shadowBlur = 46;
-  x.fillStyle = 'rgba(255,255,255,0.30)';
-  x.fillText(label, cx + 5, ty);
-  x.shadowBlur = 22;
-  x.fillStyle = 'rgba(255,255,255,0.5)';
-  x.fillText(label, cx + 5, ty);
+  x.shadowColor = color; x.shadowBlur = 42;
+  x.fillStyle = color; x.globalAlpha = 0.95;
+  x.fillText(label, cx, ty);
+  x.shadowBlur = 16; x.fillStyle = color;
+  x.fillText(label, cx, ty);
   x.restore();
-  // เส้นขอบ accent บาง + ตัวอักษรขาวนวล
-  x.lineWidth = 5; x.strokeStyle = color; x.globalAlpha = 0.55;
-  x.strokeText(label, cx + 5, ty);
+  // ตัวอักษรขาวขอบ accent เข้ม
+  x.lineWidth = 10; x.strokeStyle = color; x.globalAlpha = 0.9;
+  x.strokeText(label, cx, ty);
   x.globalAlpha = 1;
-  x.fillStyle = 'rgba(255,255,255,0.74)';
-  x.fillText(label, cx + 5, ty);
+  x.fillStyle = '#ffffff';
+  x.fillText(label, cx, ty);
   x.letterSpacing = '0px';
   // ขีด accent + ดาว 3 ดวงด้านล่าง
-  x.globalAlpha = 0.55; x.fillStyle = color;
-  x.beginPath(); x.roundRect(cx - 64, cy + 134, 140, 7, 4); x.fill();
-  for (const dx of [-42, 6, 54]) {
-    const sx = cx + dx, sy = cy + 166 + (dx === 6 ? -7 : 0);
+  x.fillStyle = color;
+  x.beginPath(); x.roundRect(cx - 78, cy + 138, 150, 9, 5); x.fill();
+  for (const dx of [-52, 0, 52]) {
+    const sx = cx + dx, sy = cy + 174 + (dx === 0 ? -8 : 0);
     x.beginPath();
     for (let k = 0; k < 8; k++) {
-      const r = k % 2 ? 3.2 : 8;
+      const r = k % 2 ? 4 : 9.5;
       const a = (k / 8) * Math.PI * 2 - Math.PI / 2;
       if (k === 0) x.moveTo(sx + Math.cos(a) * r, sy + Math.sin(a) * r);
       else x.lineTo(sx + Math.cos(a) * r, sy + Math.sin(a) * r);
     }
     x.closePath(); x.fill();
   }
-  x.globalAlpha = 1;
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }
-// ตัวหนังสือบน texture ใช้ฟอนต์เดียวกับ UI (ประกาศไว้ก่อนหน้าแล้ว)
-const READY_FONT = 'ui-sans-serif, "Apple Color Emoji", "Noto Color Emoji", sans-serif';
+// โครงเส้นมงกุฎ (ใช้ตีเส้นขอบ accent — รูปเดียวกับ drawCrownGlyph)
+function drawCrownOutline(x, s) {
+  x.moveTo(-s, s * 0.5);
+  x.lineTo(-s, -s * 0.3);
+  x.lineTo(-s * 0.45, s * 0.12);
+  x.lineTo(0, -s * 0.6);
+  x.lineTo(s * 0.45, s * 0.12);
+  x.lineTo(s, -s * 0.3);
+  x.lineTo(s, s * 0.5);
+  x.closePath();
+  x.moveTo(-s, s * 0.5); x.lineTo(-s, s * 0.78); x.lineTo(s, s * 0.78); x.lineTo(s, s * 0.5);
+}
 
 // ── ลายแผ่นไม้ระแนงของลาน READY (canvas texture) ──
 function deckPlankTexture() {
@@ -1026,14 +1074,24 @@ function rebuildReadyZone(parent, mode) {
     zone.add(m);
   };
 
-  // ลายมงกุฎ + คำ READY / TEAM A / TEAM B บนพื้นไม้ (ระนาบลึก 0.97 เท่าของกว้าง → บนจอได้สัดส่วน)
+  // แผ่นป้ายพื้นเข้ม + แสง accent (แป้น) วางบนไม้ → ตัวหนังสือเด้งออกจากสีพื้นไม้
+  const addDeckPlate = (cx, cz, width, color) => {
+    const depth = width * 0.625;
+    const m = new THREE.Mesh(
+      new THREE.PlaneGeometry(width, depth),
+      new THREE.MeshBasicMaterial({ map: readyDeckPlateTexture(color), transparent: true, opacity: 1, depthWrite: false, fog: false, toneMapped: false })
+    );
+    m.rotation.x = -Math.PI / 2; m.position.set(cx, 0.074, cz); m.renderOrder = 2;
+    zone.add(m);
+  };
+  // คำ READY / TEAM A / TEAM B สีขาวเรืองแสงบนแป้น (ระนาบลึก 0.97 เท่าของกว้าง → บนจอได้สัดส่วน)
   const addDeckLabel = (cx, cz, width, label, color) => {
     const depth = width * 0.97;
     const m = new THREE.Mesh(
       new THREE.PlaneGeometry(width, depth),
       new THREE.MeshBasicMaterial({ map: readyDeckLabelTexture(label, color), transparent: true, opacity: 1, depthWrite: false, fog: false, toneMapped: false })
     );
-    m.rotation.x = -Math.PI / 2; m.position.set(cx, 0.072, cz); m.renderOrder = 2;
+    m.rotation.x = -Math.PI / 2; m.position.set(cx, 0.08, cz); m.renderOrder = 3;
     zone.add(m);
   };
 
@@ -1074,7 +1132,8 @@ function rebuildReadyZone(parent, mode) {
   const flagZ = RZ.z - hd - 0.82;
   if (!lay.split) {
     addGlow(RZ.x, RZ.z, lay.neon, RZ.w + 4.2, RZ.d + 3.0, 0.18);
-    addDeckLabel(RZ.x, RZ.z, 4.5, 'READY', lay.neon);
+    addDeckPlate(RZ.x, RZ.z, 5.35, lay.neon);
+    addDeckLabel(RZ.x, RZ.z, 4.45, 'READY', lay.neon);
     addNeon(fullNeonPts, true, lay.neon, 0);
     addFlag(zone, { x: RZ.x - 2.85, z: flagZ, color: '#00E0A4' });
     addFlag(zone, { x: RZ.x + 2.85, z: flagZ, color: '#00E0A4' });
@@ -1086,7 +1145,8 @@ function rebuildReadyZone(parent, mode) {
       const cx = RZ.x + dir * (gap / 2 + halfW / 2);
       const neonColor = h.neon || h.color;
       addGlow(cx, RZ.z, neonColor, halfW + 3.2, RZ.d + 2.8, 0.18);
-      addDeckLabel(cx, RZ.z, 3.6, h.title, neonColor);
+      addDeckPlate(cx, RZ.z, 4.45, neonColor);
+      addDeckLabel(cx, RZ.z, 3.5, h.title, neonColor);
       addNeon(halfNeonPts(dir), false, neonColor, dir * 0.7);
       addFlag(zone, { x: RZ.x + dir * 2.85, z: flagZ, color: neonColor });
     });
