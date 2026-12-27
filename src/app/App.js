@@ -535,7 +535,8 @@ function renderHome() {
   lobbyWorld.visible = false;
   arena.visible = false;
   cameraView('booth');
-  setPreview(PRESETS[['player', 'sunny', 'mika', 'boss'][Math.floor(Math.random() * 4)]], -1.3);
+  // ยังไม่ได้ตั้งชื่อ = โชว์ตัวอย่างสุ่ม · แต่งตัวแล้ว = โชว์ตัวละครจริงของผู้เล่น (ตรงกับที่แต่ง)
+  setPreview(profile.name ? profile : PRESETS[['player', 'sunny', 'mika', 'boss'][Math.floor(Math.random() * 4)]], -1.3);
   sm.show('home', () => S.homeScreen({
     draft: profile,
     setName: (n) => { profile = { ...profile, name: n }; if (previewChar) setCharacterName(previewChar, n); else setPreview(profile, -1.3); },
@@ -1044,11 +1045,11 @@ function updateWalk(dt) {
       lerpRotation(obj, dir, dt * 10);
     }
   }
-  // ready latch: ยืนบนลาน READY แล้ว "พร้อม" ค้าง (โฮสต์กด START ที่แผงขวาได้เลยโดยไม่ต้องเดินไปไหนต่อ)
+  // พร้อมเฉพาะตอนยืนอยู่บนลาน READY — เดินออกจากลาน = หลุดพร้อมทันที (เรียลไทม์)
   const wasReady = mp.ready;
   const wasTeam = mp.team;
   const inReady = inReadyZone(mp.pos);
-  mp.ready = mp.ready || inReady;
+  mp.ready = inReady;
   me.ready = mp.ready;
   // โหมด team/boss: ลาน READY แบ่งซ้าย-ขวาด้วยตาข่ายวอลเลย์บอลกลางลาน — ยืนฝั่งไหน = ฝั่งนั้น
   // (เดินข้ามตาข่าย = เปลี่ยนฝั่ง · ไม่มีการย้ายตัวใครอัตโนมัติ)
@@ -1063,10 +1064,14 @@ function updateWalk(dt) {
     const pick = splitNow ? ' ' + (mp.team === 'A' ? mdNow.teamNames[0] : mdNow.teamNames[1]) : '';
     toast('✅ พร้อมแล้ว!' + pick, 1100);
     drawLobbyHud();
+  } else if (wasReady && !mp.ready) {
+    sfx.unready();
+    toast('🚶 ออกจากลาน READY — ยังไม่พร้อม', 1000);
+    drawLobbyHud();
   } else if (wasTeam !== mp.team && splitNow) {
     toast((mdNow.icon || '') + ' ' + (mp.team === 'A' ? mdNow.teamNames[0] : mdNow.teamNames[1]), 1100);
     drawLobbyHud();
-  } else if (wasReady && !mp.ready) drawLobbyHud();
+  }
   // ติ๊กเขียวในกรอบชื่อ: โชว์เฉพาะตอนยืนบนลาน READY (เดินออก = เอาออก)
   const youObj = playerObjs.get('you');
   if (youObj) {

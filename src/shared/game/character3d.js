@@ -80,6 +80,7 @@ export function makeTextSprite(text, { color = '#ffffff', font = '52px ui-sans-s
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false, fog: false }));
+  sp.renderOrder = 10;   // วาดหลังแผ่นพื้น READY/เอฟเฟกต์ทรานสปอเรนต์บนพื้น — กันชื่อ/มงกุฎโดนบัง
   if (!text || !String(text).trim()) sp.visible = false;   // ชื่อว่าง = ไม่โชว์ป้าย
   return sp;
 }
@@ -89,7 +90,9 @@ export function makeEmojiSprite(emoji, { tint = '#ffffff', size = 128, bg = null
   const c = drawEmojiCanvasTinted(emoji, { size, color: tint, bg });
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
-  return new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false, fog: false }));
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false, fog: false }));
+  sp.renderOrder = 10;
+  return sp;
 }
 
 export function makeCrownSprite() {
@@ -500,7 +503,7 @@ function rebuildNametag(group, { ready, hostCount }) {
   });
   nd.position.copy(old.position);
   nd.scale.copy(old.scale);
-  nd.renderOrder = old.renderOrder || 0;
+  nd.renderOrder = old.renderOrder || 10;
   const np = old.parent;
   if (old.material && old.material.map) old.material.map.dispose();
   old.material.dispose();
