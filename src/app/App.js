@@ -995,11 +995,11 @@ const REDUCED_MOTION = typeof matchMedia === 'function' && matchMedia('(prefers-
 // dir +1 = เข้าหน้า lobby (ไถลลง-ขวา ↘) · dir −1 = กลับหน้า home (ย้อนด้าน: ไถลขึ้น-ซ้าย ↖)
 // ความหนา (w): บางเส้นหนาขึ้นเป็น 2 เท่า เพื่อให้คลุมจอ desktop กว้าง ๆ ได้มิด (ผลรวม 2670px · ครอบ 2560 กว่า)
 const GEO_SPEC = [
-  { w: 620, l: 2000, c: '#FFD600' },
-  { w: 420, l: 1980, c: '#FF5A5F' },
-  { w: 600, l: 2280, c: '#00E0A4' },
-  { w: 390, l: 1880, c: '#17A8D8' },
-  { w: 680, l: 2400, c: '#7C3AED' },
+  { w: 620, l: 2000, c: '#FFD100' },
+  { w: 420, l: 1980, c: '#FF3D3D' },
+  { w: 600, l: 2280, c: '#00E39A' },
+  { w: 390, l: 1880, c: '#00B4F0' },
+  { w: 680, l: 2400, c: '#8B2BFF' },
 ];
 const GEO = (() => {
   const nb = GEO_SPEC.length, overlap = 10, rad = 28 * Math.PI / 180;
