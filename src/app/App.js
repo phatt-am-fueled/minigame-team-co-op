@@ -1,12 +1,12 @@
 // ── App: full loop (HOME→สร้าง/join→CUSTOMIZE→LOBBY free-roam→GAME/spectator) ──
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { createCharacter, tickCharacter, hopCharacter, setBaseY, setHostCrown, setReadyBadge, setHostCountBadge, makeEmojiSprite, setGhost, setCharacterName } from '../shared/game/character3d.js';
+import { createCharacter, tickCharacter, hopCharacter, setBaseY, setHostCrown, setReadyBadge, setReadyRingColor, setHostCountBadge, makeEmojiSprite, setGhost, setCharacterName } from '../shared/game/character3d.js';
 import { createRound } from '../minigame/registry.js';
 import { BOSS_TUNE } from '../minigame/boss/index.js';
 import {
   buildBooth, buildArena, buildLobby, PODS, BOSS_POS,
-  LOBBY, READY_ZONE, SPAWN, inReadyZone, readyLaneOf, readyLaneSpot, clampLobby, lobbySpawnSlot, animateLobbyLife, setReadyZoneEnergy,
+  LOBBY, READY_ZONE, SPAWN, inReadyZone, readyLaneOf, readyLaneSpot, readyZoneLayout, clampLobby, lobbySpawnSlot, animateLobbyLife, setReadyZoneEnergy,
   rebuildLobbyModePanels, createResultPodium, layoutResultPodium,
 } from '../shared/game/world.js';
 import { ScreenManager, toast, confetti } from '../shared/ui/ui.js';
@@ -23,24 +23,24 @@ const scene = new THREE.Scene();
   bgc.width = 16; bgc.height = 256;
   const bx = bgc.getContext('2d');
   const bg = bx.createLinearGradient(0, 0, 0, 256);
-  bg.addColorStop(0, '#0ea5e9');
-  bg.addColorStop(0.45, '#38bdf8');
-  bg.addColorStop(0.8, '#7dd3fc');
-  bg.addColorStop(1, '#e0f2fe');
+  bg.addColorStop(0, '#0a57a6');
+  bg.addColorStop(0.4, '#0f8bd6');
+  bg.addColorStop(0.78, '#35b4ea');
+  bg.addColorStop(1, '#bfeafb');
   bx.fillStyle = bg;
   bx.fillRect(0, 0, 16, 256);
   const bgt = new THREE.CanvasTexture(bgc);
   bgt.colorSpace = THREE.SRGBColorSpace;
   scene.background = bgt;
 }
-scene.fog = new THREE.Fog('#c7ecfb', 34, 125);
+scene.fog = new THREE.Fog('#bfe9fb', 36, 130);
 
 const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('canvas'), antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.12;
+renderer.toneMappingExposure = 1.06;
 renderer.autoClear = false;   // Fight Boss แบ่งจอ 2 วิว: เคลียร์เองครั้งเดียวแล้วเรนเดอร์ 2 กล้อง
 
 const FRUST = 7;
@@ -223,29 +223,31 @@ function followPlayer(dt) {
   clampCamTarget();
 }
 
-const ambient = new THREE.AmbientLight('#fff7ed', 0.55);
+const ambient = new THREE.AmbientLight('#ffe8c4', 0.3);
 scene.add(ambient);
-const hemi = new THREE.HemisphereLight('#e0f2fe', '#fde68a', 0.85);
+const hemi = new THREE.HemisphereLight('#c4ebff', '#f2c778', 0.58);
 scene.add(hemi);
-const sun = new THREE.DirectionalLight('#fff3d6', 2.7);
-sun.position.set(11, 15, 7);
+// แดดอุ่นเฉียงจากด้านบนขวา (ด้านหลังขวาเล็กน้อย) → เงาทอดเฉียงลงบนทรายให้เห็นชัด
+const sun = new THREE.DirectionalLight('#ffe2a0', 3.9);
+sun.position.set(13, 16, -3.5);
 sun.castShadow = true;
 sun.shadow.mapSize.width = 2048;
 sun.shadow.mapSize.height = 2048;
 sun.shadow.camera.near = 0.5;
-sun.shadow.camera.far = 55;
-sun.shadow.camera.left = -18;
-sun.shadow.camera.right = 18;
-sun.shadow.camera.top = 18;
-sun.shadow.camera.bottom = -18;
-sun.shadow.bias = -0.0004;
-sun.shadow.normalBias = 0.02;
+sun.shadow.camera.far = 62;
+sun.shadow.camera.left = -21;
+sun.shadow.camera.right = 21;
+sun.shadow.camera.top = 21;
+sun.shadow.camera.bottom = -21;
+sun.shadow.bias = -0.00045;
+sun.shadow.normalBias = 0.028;
 scene.add(sun);
-const rim = new THREE.DirectionalLight('#bae6fd', 0.9);
-rim.position.set(-7, 6, -6);
+// ไฟ補充ด้านหน้า (โทนอุ่นนวล) ให้หน้าตัวละคร/ป้ายยังสว่าง ไม่มืดเพราะแดดอยู่ด้านหลัง
+const rim = new THREE.DirectionalLight('#9fdcff', 0.55);
+rim.position.set(-8, 7, -7);
 scene.add(rim);
-const fill = new THREE.DirectionalLight('#fef3c7', 0.55);
-fill.position.set(0, 2, 9);
+const fill = new THREE.DirectionalLight('#ffeed2', 0.7);
+fill.position.set(2, 6, 14);
 scene.add(fill);
 
 // ── โลก: booth / lobby / arena สลับซ่อน ──
@@ -1215,7 +1217,7 @@ function syncSelfHost() {
   if (!!mp.host !== !!me.host) {
     mp.host = !!me.host;
     upsertPlayer(mp, { x: mp.pos.x, y: 0.02, z: mp.pos.z });
-    setReadyBadge(playerObjs.get('you'), inReadyZone(mp.pos));
+    setReadyBadge(playerObjs.get('you'), inReadyZone(mp.pos), readyRingColor(mp.team, mp.pos));
   }
 }
 
@@ -1268,18 +1270,18 @@ function applyNetLobby(m, force = false) {
       p = { id, pid: sp.id, name: sp.name, emoji: sp.emoji, color: sp.color, pattern: sp.pattern, faceTint: sp.faceTint, host: isHost, ready: !!sp.ready, team: sp.team || 'A', isBot: false, wpm: 40, acc: 0.9, pos: { x: sp.x, z: sp.z }, tx: sp.x, tz: sp.z, trot: sp.rot || 0 };
       players.push(p);
       const obj = upsertPlayer(p, { x: sp.x, y: 0.02, z: sp.z });
-      setReadyBadge(obj, !!sp.ready);
+      setReadyBadge(obj, !!sp.ready, readyRingColor(sp.team, { x: sp.x, z: sp.z }));
       if (obj) obj.rotation.y = sp.rot || 0;
       changed = true;
     } else {
       if (!!p.host !== isHost) {
         p.host = isHost;
         const obj = upsertPlayer(p, { x: p.pos.x, y: 0.02, z: p.pos.z });
-        setReadyBadge(obj, !!p.ready);
+        setReadyBadge(obj, !!p.ready, readyRingColor(p.team, p.pos));
         if (obj) obj.rotation.y = p.trot || 0;
         changed = true;
       }
-      if (p.ready !== !!sp.ready) { p.ready = !!sp.ready; const obj = playerObjs.get(id); if (obj) setReadyBadge(obj, p.ready); changed = true; }
+      if (p.ready !== !!sp.ready) { p.ready = !!sp.ready; const obj = playerObjs.get(id); if (obj) setReadyBadge(obj, p.ready, readyRingColor(p.team, p.pos)); changed = true; }
       if (p.team !== sp.team) { p.team = sp.team; changed = true; }
       p.tx = sp.x; p.tz = sp.z; p.trot = sp.rot || 0;
     }
@@ -1469,7 +1471,9 @@ function updateWalk(dt) {
   if (youObj) {
     const curBadge = youObj.userData.profile ? youObj.userData.profile.ready : false;
     const inZoneNow = inReadyZone(mp.pos);
-    if (curBadge !== inZoneNow) setReadyBadge(youObj, inZoneNow);
+    const ringCol = readyRingColor(mp.team, mp.pos);
+    if (curBadge !== inZoneNow) setReadyBadge(youObj, inZoneNow, ringCol);
+    else if (inZoneNow) setReadyRingColor(youObj, ringCol);
   }
   // ── multiplayer: ส่งตำแหน่ง/ready/team ของเรา + lerp ตัวละครเพื่อนตาม snapshot ──
   if (netOnlineLobby()) {
@@ -1511,6 +1515,15 @@ let lobbyElapsed = 0;
 
 const escHtml = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 function modeDef() { return MODES.find(m => m.id === settings.modeId) || MODES[0]; }
+
+// สีวงแหวน Ready ใต้เท้า: โหมดปกติ เขียวมินต์ / โหมดทีม-บอส สีแดง-น้ำเงินตามฝั่ง (จาก readyZoneLayout)
+function readyRingColor(team, pos) {
+  const lay = readyZoneLayout(modeDef());
+  if (!lay.split) return lay.neon || '#2BFFD0';
+  const lane = (pos && readyLaneOf(pos)) || (team === 'B' ? 'B' : 'A');
+  const h = lay.halves.find((x) => x.team === lane) || lay.halves[0];
+  return h.neon || h.color || '#ffffff';
+}
 
 function autoAssignTeams() {
   players.forEach((p, i) => { p.team = i % 2 === 0 ? 'A' : 'B'; });
