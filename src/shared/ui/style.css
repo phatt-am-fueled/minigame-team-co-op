@@ -419,38 +419,107 @@ button:active { transform: scale(.96); }
 .row-team.A, .row-team.boss-right { background: var(--red); color: #fff; }
 .row-team.B, .row-team.boss-left { background: var(--blue); color: #fff; }
 
-/* footer */
-.lp-foot {
+/* mode card (การ์ดโหมดบนสุด + ปุ่ม CUSTOM / ชิปล็อก) */
+.lp-modecard {
+  background: #fff; color: var(--ink);
+  border: 3px solid var(--ink); border-radius: 18px;
+  box-shadow: 6px 6px 0 var(--ink);
+  padding: 14px 14px 13px;
+  display: flex; flex-direction: column; gap: 8px;
+}
+.lp-mc-head { display: flex; align-items: flex-start; gap: 10px; }
+.lp-mc-head .lp-hero-main { flex: 1 1 auto; min-width: 0; }
+.lp-modecard .lp-hero-ico {
+  flex: 0 0 auto; width: 58px; height: 58px; font-size: 31px;
+  border: 3px solid var(--ink); border-radius: 15px; box-shadow: 4px 4px 0 var(--ink);
+}
+.lp-modecard .lp-hero-name {
+  color: var(--ink); text-shadow: none;
+  font-size: clamp(22px, 2.1vw, 31px); line-height: 1.02;
+}
+.lp-modecard .lp-kicker { margin-bottom: 4px; }
+.lp-modecard .lp-hero-desc { color: #334155; font-size: 13px; line-height: 1.45; margin-top: 0; }
+.lp-modecard .lp-hero-meta { margin-top: 2px; }
+.lp-custom-btn {
+  flex: 0 0 auto;
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 9px 12px;
+  font-family: inherit; font-size: 13px; font-weight: 900; letter-spacing: .02em;
+  color: #fff; background: var(--ink);
+  border: 3px solid var(--ink); border-radius: 12px;
+  box-shadow: 3px 3px 0 var(--pm-accent);
+  cursor: pointer; white-space: nowrap;
+  transition: transform .1s ease, background .12s ease, box-shadow .12s ease;
+}
+.lp-custom-btn:hover { background: var(--pm-mark); transform: translate(-1px, -1px); box-shadow: 4px 4px 0 var(--pm-accent); }
+.lp-custom-btn:active { transform: translate(1px, 1px); box-shadow: 2px 2px 0 var(--pm-accent); }
+.lp-custom-btn.is-open { background: var(--pm-mark); box-shadow: 2px 2px 0 var(--pm-accent); transform: translate(1px, 1px); }
+.lp-lock-chip {
+  flex: 0 0 auto; max-width: 128px;
+  padding: 7px 9px;
+  font-size: 11px; font-weight: 800; line-height: 1.35; text-align: center;
+  color: var(--ink); background: #e2e8f0;
+  border: 2px solid var(--ink); border-radius: 10px;
+}
+.lp-lock-chip.editing { background: var(--yellow); }
+
+/* footer: action bar (สถานะ + ปุ่ม START GAME) */
+.lp-action {
   flex: 0 0 auto;
   background: var(--ink); color: #fff;
   border-top: 4px solid var(--ink);
-  padding: 12px 16px 14px;
-  display: flex; flex-direction: column; gap: 8px;
+  padding: 12px 16px 15px;
+  display: flex; flex-direction: column; gap: 10px;
 }
-.lobby-hint {
-  position: static; transform: none; margin: 0; padding: 0;
-  background: transparent; border: none; box-shadow: none;
-  font-size: 12.5px; font-weight: 800; line-height: 1.4;
-  color: #fff; white-space: normal; text-align: left;
+.lp-status {
+  font-size: 12.5px; font-weight: 800; line-height: 1.45;
+  color: #e2e8f0; text-align: left; min-height: 1.45em;
 }
-.lobby-hint:empty { display: none; }
-.startbar {
-  position: static; transform: none; margin: 0; padding: 0;
-  display: flex; align-items: center; gap: 10px;
-  background: transparent; border: none; box-shadow: none;
+.lp-status.ok { color: var(--mint, #00E0A4); }
+.lp-status.warn { color: var(--yellow); }
+.start-btn {
+  width: 100%;
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+  padding: 15px 16px;
+  font-family: inherit; font-size: clamp(21px, 1.9vw, 28px); font-weight: 900; letter-spacing: .02em; line-height: 1;
+  color: var(--ink); background: var(--yellow);
+  border: 3px solid #fff; border-radius: 16px;
+  box-shadow: 0 6px 0 #b58100;
+  cursor: pointer;
+  transition: transform .1s ease, box-shadow .1s ease, background .15s ease, color .15s ease;
 }
-.startbar.hidden { display: none; }
-.startbar-track {
-  flex: 1 1 auto; height: 12px;
-  background: rgba(255,255,255,.16);
-  border: 2px solid #fff; border-radius: 999px; overflow: hidden;
+.start-btn.armed { animation: startPulse 1.4s ease-in-out infinite; }
+.start-btn:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 8px 0 #b58100; }
+.start-btn:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 3px 0 #b58100; }
+.start-btn:disabled {
+  cursor: not-allowed;
+  color: #cbd5e1; background: #334155;
+  border-color: #64748b; box-shadow: 0 6px 0 #0f172a;
+  animation: none;
 }
-.startbar-track i {
-  display: block; height: 100%; width: 0%;
-  background: var(--yellow); border-radius: 999px;
-  transition: width .1s linear;
+.start-btn .sb-play { font-size: .8em; }
+.start-btn .sb-label { white-space: nowrap; }
+.start-btn .sb-count {
+  flex: 0 0 auto;
+  padding: 4px 10px;
+  font-size: 12.5px; font-weight: 900; letter-spacing: 0;
+  color: var(--yellow); background: var(--ink);
+  border-radius: 999px; white-space: nowrap;
 }
-.startbar-label { flex: 0 1 auto; font-size: 11.5px; font-weight: 800; color: var(--yellow); line-height: 1.3; }
+.start-btn:disabled .sb-count { color: #94a3b8; background: #1e293b; }
+@keyframes startPulse {
+  0%, 100% { box-shadow: 0 6px 0 #b58100, 0 0 0 0 rgba(255, 214, 0, 0); }
+  50% { box-shadow: 0 6px 0 #b58100, 0 0 0 6px rgba(255, 214, 0, .22); }
+}
+.lp-wait-pill {
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  padding: 13px 14px;
+  font-size: 14px; font-weight: 900; line-height: 1.2; text-align: center;
+  color: #e2e8f0; background: #1e293b;
+  border: 3px solid #475569; border-radius: 14px;
+}
+.lp-wait-pill.is-ready { color: var(--ink); background: var(--mint, #00E0A4); border-color: #fff; box-shadow: 0 6px 0 #047857; }
+.lp-wait-pill.is-editing { color: var(--ink); background: var(--yellow); border-color: #fff; box-shadow: 0 6px 0 #b58100; }
 
 /* ── เกม ── */
 .game-dots { position: absolute; top: 14px; right: 16px; text-align: right; }
@@ -1119,3 +1188,96 @@ body.boss-mode #app { background: linear-gradient(160deg, #4c1d95 0%, #3b0764 55
 .screen.game.game-done .game-top,
 .screen.game.game-done .spectate-tag,
 .screen.game.game-done .spectate-extra { display: none; }
+
+/* ── หน้าจอ capture + นับถอยหลังก่อนเข้าเกม (4 วิ) ── */
+.start-capture {
+  position: fixed; inset: 0; z-index: 90;
+  overflow: hidden;
+  font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  color: #fff;
+  user-select: none;
+}
+.start-capture .sc-bg {
+  position: absolute; inset: -36px;
+  background-position: center; background-size: cover; background-repeat: no-repeat;
+  filter: blur(5px) saturate(1.15) brightness(.72);
+  transform: scale(1.06);
+}
+.start-capture .sc-bg.sc-bg-ph { background: radial-gradient(circle at 30% 30%, #38bdf8, #1e3a8a 70%); }
+.start-capture .sc-veil {
+  position: absolute; inset: 0;
+  background: linear-gradient(180deg, rgba(11,11,18,.42) 0%, rgba(11,11,18,.58) 55%, rgba(11,11,18,.82) 100%);
+}
+.start-capture .sc-photo {
+  position: absolute; left: 5.5vw; top: 50%; transform: translateY(-50%) rotate(-3deg);
+  width: min(48vw, 660px);
+  padding: 14px 14px 12px;
+  background: #fff; border-radius: 10px;
+  box-shadow: 0 30px 70px rgba(0,0,0,.55), 0 0 0 4px #0B0B12, 10px 12px 0 rgba(0,0,0,.35);
+  animation: scPhotoIn .55s cubic-bezier(.2,.9,.25,1.15) both;
+}
+.start-capture .sc-photo img, .start-capture .sc-photo-ph {
+  display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: cover;
+  border: 3px solid #0B0B12; border-radius: 5px; background: #bae6fd;
+}
+.start-capture .sc-photo-ph { display: grid; place-items: center; font-size: 84px; }
+.start-capture .sc-photo-cap {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 10px 4px 2px;
+  font-size: clamp(11px, 1vw, 14px); font-weight: 900; letter-spacing: .08em; color: #0B0B12;
+}
+.start-capture .sc-photo-cap b { letter-spacing: 0; font-size: 1.05em; }
+.start-capture .sc-center {
+  position: absolute; right: 5.5vw; top: 50%; transform: translateY(-50%);
+  width: min(40vw, 480px);
+  display: flex; flex-direction: column; align-items: center; gap: clamp(10px, 1.6vh, 18px);
+  text-align: center;
+}
+.start-capture .sc-loading {
+  display: inline-flex; align-items: baseline; gap: 2px;
+  font-size: clamp(18px, 1.7vw, 25px); font-weight: 900; letter-spacing: .01em;
+  text-shadow: 0 3px 0 rgba(0,0,0,.45);
+}
+.start-capture .sc-dot {
+  width: .38em; height: .38em; margin-left: .16em; border-radius: 50%;
+  background: #FFD600; display: inline-block;
+  animation: scDot 1s ease-in-out infinite;
+}
+.start-capture .sc-dot:nth-of-type(2) { animation-delay: .16s; }
+.start-capture .sc-dot:nth-of-type(3) { animation-delay: .32s; }
+.start-capture .sc-mode {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 8px 16px;
+  font-size: clamp(14px, 1.3vw, 19px); font-weight: 900;
+  background: #0B0B12; color: #fff;
+  border: 3px solid #fff; border-radius: 999px;
+  box-shadow: 4px 4px 0 var(--mc, #FFD600);
+}
+.start-capture .sc-num {
+  font-size: clamp(120px, 15vw, 210px); font-weight: 900; line-height: .88;
+  color: #FFD600;
+  -webkit-text-stroke: 4px #0B0B12;
+  text-shadow: 8px 8px 0 #0B0B12;
+  font-variant-numeric: tabular-nums;
+}
+.start-capture .sc-num.pop { animation: scPop .45s cubic-bezier(.2,1.4,.4,1) both; }
+.start-capture .sc-bar {
+  width: min(100%, 380px); height: 14px;
+  background: rgba(255,255,255,.2); border: 3px solid #fff; border-radius: 999px; overflow: hidden;
+}
+.start-capture .sc-bar i { display: block; height: 100%; width: 0%; background: #FFD600; border-radius: 999px; }
+.start-capture .sc-roster { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; }
+.start-capture .sc-ava {
+  width: 34px; height: 34px; border-radius: 50%;
+  display: grid; place-items: center; font-size: 18px; line-height: 1;
+  background: var(--pc, #2D5BFF);
+  border: 3px solid #fff; box-shadow: 0 3px 0 rgba(0,0,0,.45);
+}
+.start-capture .sc-roster-lbl { margin-left: 6px; font-size: 13px; font-weight: 800; color: #f8fafc; }
+@keyframes scPhotoIn { from { opacity: 0; transform: translateY(-46%) rotate(-8deg) scale(.9); } to { opacity: 1; transform: translateY(-50%) rotate(-3deg) scale(1); } }
+@keyframes scPop { 0% { transform: scale(1.45); opacity: .35; } 100% { transform: scale(1); opacity: 1; } }
+@keyframes scDot { 0%, 100% { opacity: .25; transform: translateY(0); } 50% { opacity: 1; transform: translateY(-.18em); } }
+@media (max-width: 980px) {
+  .start-capture .sc-photo { left: 4vw; width: 46vw; }
+  .start-capture .sc-center { right: 4vw; width: 42vw; }
+}

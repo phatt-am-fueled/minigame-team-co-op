@@ -8,6 +8,7 @@ const MAX_PLAYERS = 12;
 const MODE_VARIANTS = { normal: "normal", attack: "attack", team: "team", boss: "boss" };
 const TEAM_RULES = ["time", "hp"];
 const BOSS_HP = [400, 600, 800, 1200, 1600];
+const START_CAPTURE_MS = 4200;   // หน้าจอ capture 4 วิก่อนเข้าเกม (ตรงกับ client)
 // ช่องเกิด 12 ช่อง (ตรงกับ SPAWN_SLOTS ฝั่ง client) — เรียงแถวหน้า/หลัง
 const SPAWN_SLOTS = [
   { x: 0, z: 10.55 }, { x: -1.65, z: 10.55 }, { x: 1.65, z: 10.55 },
@@ -41,6 +42,7 @@ export class GameRoom extends Server {
     this.players = new Map();   // pid → { id, name, emoji, color, pattern, faceTint, x, z, rot, ready, team, joinedAt, connId }
     this.conns = new Map();     // connection.id → pid
     this.phase = "lobby";       // lobby | game
+    this.hostEditing = false;   // หัวห้องกำลังเปิดแผง CUSTOM อยู่ (ให้เพื่อนเห็นสถานะ)
     this.game = null;
     this.dirty = false;
     this._timer = null;
@@ -73,12 +75,14 @@ export class GameRoom extends Server {
     if (this.hostId === pid) {
       const next = [...this.players.values()].sort((a, b) => a.joinedAt - b.joinedAt)[0];
       this.hostId = next ? next.id : null;
+      this.hostEditing = false;
     }
     if (this.players.size === 0) {
       this.stopTimer();
       this.phase = "lobby";
       this.game = null;
       this.hostId = null;
+      this.hostEditing = false;
       this.dirty = false;
       return;
     }
@@ -123,6 +127,12 @@ export class GameRoom extends Server {
         this.broadcastLobby();
         break;
       }
+      case "editing": {
+        if (pid !== this.hostId || this.phase !== "lobby") return;
+        this.hostEditing = !!msg.on;
+        this.broadcastLobby();
+        break;
+      }
       case "start": {
         if (pid !== this.hostId || this.phase !== "lobby") return;
         const ready = [...this.players.values()].filter((p) => p.ready).sort((a, b) => a.joinedAt - b.joinedAt);
@@ -134,9 +144,10 @@ export class GameRoom extends Server {
           faceTint: p.faceTint, ready: true, team: p.team,
         }));
         this.phase = "game";
+        this.hostEditing = false;
         this.game = {
           variant, duration, roster,
-          startAt: Date.now() + 3200,
+          startAt: Date.now() + START_CAPTURE_MS,
           scores: {}, results: {}, scoreDirty: false, lastScoresSent: 0,
         };
         this.sendAll({
@@ -171,6 +182,7 @@ export class GameRoom extends Server {
         if (this.phase === "game") {
           this.phase = "lobby";
           this.game = null;
+          this.hostEditing = false;
           this.broadcastLobby();
         }
         break;
@@ -235,6 +247,7 @@ export class GameRoom extends Server {
     return {
       t: "lobby",
       hostId: this.hostId,
+      hostEditing: !!this.hostEditing,
       settings: { ...this.settings },
       players: [...this.players.values()]
         .sort((a, b) => a.joinedAt - b.joinedAt)

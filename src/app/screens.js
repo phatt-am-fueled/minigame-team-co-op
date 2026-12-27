@@ -221,7 +221,7 @@ export function customizeScreen({ draft, onChange, onDone, doneLabel = '✅ ต�
 }
 
 // ── LOBBY HUD: panel ข้อมูลโหมด 40% ฝั่งขวา (Bold & Vibrant / Neo-Brutalist, desktop) ──
-export function lobbyHud({ players, room, me, hostStandMs, teamMode = false, bossMode = false, mode = null, settings = null }) {
+export function lobbyHud({ players, room, me, myReady = false, teamMode = false, bossMode = false, mode = null, settings = null, hostEditing = false, startPending = false, unsupported = false }) {
   const root = el('div', 'lobby-hud');
   root.dataset.variant = mode ? mode.variant : 'normal';
 
@@ -250,18 +250,31 @@ export function lobbyHud({ players, room, me, hostStandMs, teamMode = false, bos
   // ── scroll body ──
   const scroll = el('div', 'lp-scroll');
 
-  // heroโหมด
-  const hero = el('section', 'lp-hero');
+  // ── การ์ดโหมด (บนสุด): โฮสต์มีปุ่ม ⚙ CUSTOM / คนอื่นเห็นชิปสถานะล็อก ──
+  const modeCard = el('section', 'lp-card lp-modecard');
+  const mcHead = el('div', 'lp-mc-head');
   const heroIco = el('div', 'lp-hero-ico', '🎮');
   const heroMain = el('div', 'lp-hero-main');
   const heroKicker = el('div', 'lp-kicker', 'โหมดปัจจุบัน');
   const heroName = el('div', 'lp-hero-name', '');
+  heroMain.append(heroKicker, heroName);
+  mcHead.append(heroIco, heroMain);
+  if (me.host) {
+    const cbtn = el('button', 'lp-custom-btn', '⚙ CUSTOM');
+    cbtn.type = 'button';
+    cbtn.title = 'ตั้งค่าโหมด / กติกา / จัดทีม';
+    if (hostEditing) cbtn.classList.add('is-open');
+    mcHead.appendChild(cbtn);
+    root._customBtn = cbtn;
+  } else {
+    const lock = el('div', 'lp-lock-chip', '🔒 หัวห้องตั้งค่าโหมด');
+    mcHead.appendChild(lock);
+    root._lockChip = lock;
+  }
   const heroDesc = el('div', 'lp-hero-desc', '');
-  heroMain.append(heroKicker, heroName, heroDesc);
-  hero.append(heroIco, heroMain);
   const heroMeta = el('div', 'lp-hero-meta');
-  hero.appendChild(heroMeta);
-  scroll.appendChild(hero);
+  modeCard.append(mcHead, heroDesc, heroMeta);
+  scroll.appendChild(modeCard);
 
   // กติกา
   const rulesCard = el('section', 'lp-card lp-rules-card');
@@ -290,22 +303,31 @@ export function lobbyHud({ players, room, me, hostStandMs, teamMode = false, bos
 
   panel.appendChild(scroll);
 
-  // ── footer ดำ: hint + startbar ──
-  const foot = el('div', 'lp-foot');
-  root._hint = el('div', 'lobby-hint', '');
-  root._startbar = el('div', 'startbar' + (me.host ? '' : ' hidden'));
-  const bwrap = el('div', 'startbar-track');
-  root._startfill = el('i', null);
-  bwrap.appendChild(root._startfill);
-  root._startbar.appendChild(bwrap);
-  root._startbar.appendChild(el('span', 'startbar-label', me.host ? 'โฮสต์ยืนตรงจุดทอง 3 วิ → เริ่มเกม' : 'รอโฮสต์เริ่มเกม…'));
-  foot.append(root._hint, root._startbar);
+  // ── แถวล่าง: สถานะ + ปุ่ม START GAME (โฮสต์) / ป้ายรอหัวห้อง (ผู้เล่นคนอื่น) ──
+  const foot = el('div', 'lp-action');
+  root._status = el('div', 'lp-status', '');
+  if (me.host) {
+    const btn = el('button', 'start-btn', '');
+    btn.type = 'button';
+    btn.appendChild(el('span', 'sb-play', '▶'));
+    btn.appendChild(el('span', 'sb-label', 'START GAME'));
+    const cnt = el('span', 'sb-count', 'พร้อม 0/' + Math.max(1, players.length));
+    btn.appendChild(cnt);
+    root._startBtn = btn;
+    root._startCount = cnt;
+    foot.append(root._status, btn);
+  } else {
+    const pill = el('div', 'lp-wait-pill', '⏳ รอหัวห้องกด START GAME');
+    root._waitPill = pill;
+    foot.append(root._status, pill);
+  }
   panel.appendChild(foot);
 
   root.appendChild(panel);
   root._quit = quit;
   root._modeInfo = { heroIco, heroName, heroDesc, heroMeta, rulesUl, howOl, sig: '' };
   if (mode) refreshLobbyModeInfo(root, mode, settings);
+  refreshLobbyHud(root, { me, players, myReady, teamMode, bossMode, mode, settings, hostEditing, startPending, unsupported });
   return root;
 }
 
@@ -333,7 +355,7 @@ function appendTeamRows(team, players, teamMode = false, bossMode = false) {
   const readyCnt = players.filter((p) => p.ready).length;
   if (title) {
     title.replaceChildren(
-      el('span', 'tt-main', 'ผู้เล่น ' + shown + '/10'),
+      el('span', 'tt-main', 'ผู้เล่น ' + shown + '/12'),
       el('span', 'tt-ready', 'พร้อม ' + readyCnt)
     );
     title.after(...rows);
@@ -343,10 +365,10 @@ function appendTeamRows(team, players, teamMode = false, bossMode = false) {
 }
 
 const HOW_TO_STEPS = [
-  'เดินเข้าโซนสีเขียว READY = พร้อมเล่น',
-  'โฮสต์ยืนจุด START GAME 3 วินาที = เริ่มเกม',
+  'เดินเข้าลานไม้ READY ฝั่งซ้าย = พร้อมเล่น (โหมดทีม: ซ้ายแดง / ขวาน้ำเงิน)',
+  'โฮสต์กด START GAME ที่แผงขวา → หน้าจอ capture นับถอยหลัง 4 วิ',
   'คนไม่พร้อม = ผู้ชม (spectator)',
-  'โฮสต์เปลี่ยนโหมดได้ที่จุด CUSTOM',
+  'โฮสต์เปลี่ยนโหมด/กติกาที่ปุ่ม CUSTOM บนการ์ดโหมด',
   'จบรอบ → ดูอันดับ แล้วกลับ lobby',
 ];
 
@@ -389,40 +411,58 @@ export function refreshLobbyModeInfo(hud, mode, settings) {
   });
 }
 
-export function refreshLobbyHud(hud, { me, players, hostStandMs, myReady, teamMode = false, bossMode = false, mode = null, settings = null }) {
+export function refreshLobbyHud(hud, { me, players, myReady = false, teamMode = false, bossMode = false, mode = null, settings = null, hostEditing = false, startPending = false, unsupported = false }) {
   if (!hud) return;
   if (mode) refreshLobbyModeInfo(hud, mode, settings);
   const team = hud._teamList;
   if (team) appendTeamRows(team, players, teamMode, bossMode);
-  if (hud._startbar) {
-    const lbl = hud._startbar.querySelector('.startbar-label');
-    if (lbl) lbl.textContent = me.host ? 'โฮสต์ยืนตรงจุดทอง 3 วิ → เริ่มเกม' : 'รอโฮสต์เริ่มเกม…';
+
+  const total = Math.max(1, players.length);
+  const readyCount = players.filter((p) => p.ready).length;
+
+  // การ์ดโหมด (ฝั่งผู้เล่นคนอื่น): ล็อก / หัวห้องกำลังตั้งค่าโหมด…
+  if (hud._lockChip) {
+    const txt = hostEditing ? '👑 หัวห้องกำลังตั้งค่าโหมด…' : '🔒 หัวห้องตั้งค่าโหมด';
+    if (hud._lockChip.textContent !== txt) hud._lockChip.textContent = txt;
+    hud._lockChip.classList.toggle('editing', !!hostEditing);
   }
-  if (hud._hint) {
-    let msg;
-    if (hostStandMs > 0) {
-      msg = 'กำลังเริ่มเกม… ' + Math.max(1, Math.ceil((3000 - hostStandMs) / 1000)) + ' วิ (อย่าขยับ!)';
-    } else if (me.host && !myReady) {
-      msg = '👑 ไปยืนโซนเขียวให้พร้อมก่อน → แล้วกลับมายืนจุดทอง 3 วิ';
-    } else if (me.host) {
-      msg = '👑 คุณคือโฮสต์ — เดินไปยืนจุดทองเพื่อเริ่มเกม';
-    } else if (myReady) {
-      msg = '✓ พร้อมแล้ว! โฮสต์กำลังจะเริ่มเกม…';
-    } else {
-      msg = 'เดินเข้าพื้นที่สีเขียวเพื่อ "พร้อม" (WASD / ลูกศร · ลากเมาส์เลื่อนกล้อง)';
+
+  // แถวล่าง: ปุ่ม START GAME (โฮสต์) หรือป้ายรอหัวห้อง (ผู้เล่นคนอื่น)
+  let msg = '', cls = '';
+  if (me.host) {
+    const canStart = !!(myReady && !startPending && !unsupported);
+    if (hud._startBtn) {
+      if (hud._startBtn.disabled === canStart) hud._startBtn.disabled = !canStart;
+      hud._startBtn.classList.toggle('armed', canStart);
     }
-    if (hud._hint.textContent !== msg) hud._hint.textContent = msg;
+    if (hud._startCount) {
+      const txt = 'พร้อม ' + readyCount + '/' + total;
+      if (hud._startCount.textContent !== txt) hud._startCount.textContent = txt;
+    }
+    if (startPending) { msg = '🚀 กำลังเริ่มเกม… เตรียมตัวให้พร้อม!'; cls = 'ok'; }
+    else if (unsupported) { msg = '⚠️ ออนไลน์หลายคน: ตอนนี้เริ่มได้เฉพาะโหมด "พิมพ์เร็ว ปกติ"'; cls = 'warn'; }
+    else if (!myReady) { msg = '👣 เดินเข้าโซน READY บนลานไม้ก่อน จึงจะกดเริ่มเกมได้'; cls = ''; }
+    else { msg = '✓ พร้อมแล้ว! กด START GAME ได้เลย — ทุกคนจะเห็นหน้าจอโหลด 4 วิ'; cls = 'ok'; }
+  } else if (hostEditing) {
+    msg = '👑 หัวห้องกำลังตั้งค่าโหมด… รอสักครู่';
+  } else if (myReady) {
+    msg = '✓ พร้อมแล้ว (' + readyCount + '/' + total + ') — รอหัวห้องกดเริ่มเกม…'; cls = 'ok';
+  } else {
+    msg = 'เดินเข้าโซน READY ฝั่งซ้ายของหาดเพื่อเตรียมพร้อม แล้วรอหัวห้องเริ่มเกม';
   }
-  if (hud._startbar && hud._startfill) {
-    if (hostStandMs > 0) {
-      hud._startbar.classList.remove('hidden');
-      hud._startfill.style.width = Math.min(100, (hostStandMs / 3000) * 100) + '%';
-    } else if (me.host) {
-      hud._startbar.classList.remove('hidden');
-      hud._startfill.style.width = '0%';
-    } else {
-      hud._startbar.classList.add('hidden');
+  if (hud._status) {
+    const key = msg + '|' + cls;
+    if (hud._status.dataset.key !== key) {
+      hud._status.dataset.key = key;
+      hud._status.textContent = msg;
+      hud._status.className = 'lp-status' + (cls ? ' ' + cls : '');
     }
+  }
+  if (hud._waitPill) {
+    const pillTxt = hostEditing ? '⚙️ หัวห้องกำลังตั้งค่าโหมด…' : (myReady ? '✅ พร้อมแล้ว — รอเริ่มเกม' : '⏳ รอหัวห้องกด START GAME');
+    if (hud._waitPill.textContent !== pillTxt) hud._waitPill.textContent = pillTxt;
+    hud._waitPill.classList.toggle('is-ready', !!(myReady && !hostEditing));
+    hud._waitPill.classList.toggle('is-editing', !!(hostEditing && !myReady));
   }
 }
 
@@ -1536,7 +1576,7 @@ export function refreshHUD(uiRoot, { round }) {
   }
 }
 
-export function bindTyping(root, round) {
+export function bindTyping(root, round, onSync = null) {
   const ui = root._typingUI;
   if (!ui) return;
   const input = ui.input;
@@ -1544,6 +1584,7 @@ export function bindTyping(root, round) {
   input.value = '';
   root._typed = 0;
   root._prev = '';
+  const sync = () => { if (typeof onSync === 'function') onSync(); };
   root._resetTypingInput = () => { input.value = ''; root._typed = 0; root._prev = ''; };
   input.focus();
 
@@ -1551,13 +1592,24 @@ export function bindTyping(root, round) {
     input.classList.remove('shake');
     void input.offsetWidth;
     input.classList.add('shake');
-    sfx.wrong();
+  };
+  const setInput = (val) => {
+    if (input.value !== val) input.value = val;
+    root._typed = val.length;
+    root._prev = val;
+    try {
+      if (document.activeElement === input) {
+        const n = input.value.length;
+        input.setSelectionRange(n, n);
+      }
+    } catch {}
   };
   const warnThai = () => {
     ui.word.textContent = '⌨️ ใช้แป้นภาษาอังกฤษ (EN) เท่านั้น!';
     shakeInput();
-    input.value = '';
-    root._typed = 0;
+    sfx.wrong();
+    setInput('');
+    sync();
   };
 
   input.addEventListener('input', () => {
@@ -1566,7 +1618,7 @@ export function bindTyping(root, round) {
     // ══ Attack: พิมพ์ตัวแรก = ล็อกคำนั้น (คำอื่นจาง/พิมพ์ไม่ได้) • ลบจนหมด = ปลดล็อก ══
     if (isAttack) {
       const you = round.players.find((p) => p.id === 'you');
-      if (!you || !you.alive) { input.value = ''; root._typed = 0; root._prev = ''; return; }
+      if (!you || !you.alive) { setInput(''); sync(); return; }
       const raw = input.value.replace(/[^a-zA-Z ]/g, '');
       const prev = root._prev || '';
       let cp = 0;
@@ -1574,10 +1626,9 @@ export function bindTyping(root, round) {
 
       // ไม่มีตัวอักษรใหม่ (ลบ/กดตัวที่ไม่รับ) — ถ้าลบจนหมดให้ปลดล็อกคำ
       if (cp >= raw.length) {
-        input.value = raw;
-        root._typed = raw.length;
-        root._prev = raw;
+        setInput(raw);
         if (raw.length === 0 && round.currentTier('you')) round.unlock('you');
+        sync();
         return;
       }
       // แทนที่ข้อความเดิมทั้งหมด → เริ่มจากสถานะว่าง (ปลดล็อกก่อน)
@@ -1595,7 +1646,7 @@ export function bindTyping(root, round) {
             const s = round.slotFor('you', t.id);
             return s && s.word && s.word[0].toLowerCase() === ch;
           });
-          if (!hit || round.pickWord('you', hit.id) == null) { buf = ''; shakeInput(); break; }
+          if (!hit || round.pickWord('you', hit.id) == null) { buf = ''; shakeInput(); sfx.wrong(); break; }
         }
         // เว้นวรรคที่ตำแหน่งไม่ตรง ข้ามไป (เช่น วางข้อความยาว)
         if (ch === ' ' && round.expectedChar('you') !== ' ') continue;
@@ -1606,29 +1657,46 @@ export function bindTyping(root, round) {
         if (round.currentWord('you') !== beforeWord || round.progress('you') < beforeProg) { sfx.correct(); buf = ''; break; }
         buf += chRaw === ' ' ? ' ' : ch;
       }
-      input.value = buf;
-      root._typed = buf.length;
-      root._prev = buf;
+      setInput(buf);
+      sync();
       return;
     }
 
-    // ══ โหมดปกติ ══
+    // ══ โหมดปกติ ══ บัฟเฟอร์ = ตัวอักษรที่พิมพ์ถูกของ "คำปัจจุบัน" เท่านั้น — ครบคำล้างช่องทันที
     const v = input.value;
-    const prevLen = root._typed || 0;
-    if (v.length > prevLen) {
-      for (let i = prevLen; i < v.length; i++) {
-        const ch = v[i];
-        if (ch === ' ') continue;
-        if (!/[a-z]/i.test(ch)) { warnThai(); break; }
-        round.typeChar('you', ch);
-        sfx.typeChar();
+    const prev = root._prev || '';
+    let cp = 0;
+    while (cp < v.length && cp < prev.length && v[cp].toLowerCase() === prev[cp].toLowerCase()) cp++;
+    // ส่วนที่ถูกลบ (ลากเลือกแล้วพิมพ์ทับ / ลบด้วยวิธีอื่นนอก keydown)
+    if (cp < prev.length) {
+      const removed = prev.length - cp;
+      for (let i = 0; i < removed; i++) {
+        if ((round.charCount.you || 0) > 0) round.backspace('you');
       }
-      root._typed = input.value.length;
-    } else if (v.length < prevLen) {
-      for (let i = prevLen; i > v.length; i--) round.backspace('you');
-          sfx.typeBack();
-      root._typed = v.length;
+      sfx.typeBack();
     }
+    let buf = prev.slice(0, cp);
+    const added = v.slice(cp);
+    let thai = false;
+    for (const chRaw of added) {
+      if (chRaw === ' ') continue;
+      if (!/[a-z]/i.test(chRaw)) { thai = true; break; }
+      const ch = chRaw.toLowerCase();
+      const beforeWord = round.currentWord('you');
+      const ok = round.typeChar('you', ch);
+      if (ok) {
+        // ครบคำ → ล้างบัฟเฟอร์รอคำถัดไปทันที (ตัวอักษรที่เหลือในชุดเดียวกันจะเริ่มคำใหม่)
+        if (round.currentWord('you') !== beforeWord) { sfx.correct(); buf = ''; }
+        else { sfx.typeChar(); buf += ch; }
+      } else {
+        // ตัวอักษรผิด: ไม่เก็บลงช่อง (เกมไม่นับความคืบหน้า) + สั่นเตือน
+        shakeInput();
+        sfx.wrong();
+      }
+    }
+    if (thai) { warnThai(); return; }
+    setInput(buf);
+    sync();
   });
 
   input.addEventListener('keydown', (e) => {
@@ -1636,19 +1704,21 @@ export function bindTyping(root, round) {
     if (e.key === 'Backspace') {
       e.preventDefault();
       if (!isAttack) {
-        if (input.value.length === root._typed) {
+        if ((root._prev || '').length > 0) {
+          const next = root._prev.slice(0, -1);
           round.backspace('you');
           sfx.typeBack();
-          root._typed = Math.max(0, root._typed - 1);
-          input.value = input.value.slice(0, root._typed);
+          setInput(next);
+          sync();
         }
       } else if (input.value.length) {
         // attack: ลบข้อความในช่องทีละตัว; ลบจนหมด = ปลดล็อกคำ (ความคืบหน้าของคำนั้นรีเซ็ต)
-        input.value = input.value.slice(0, -1);
-        root._typed = input.value.length;
-        root._prev = input.value;
-        if (input.value.length === 0 && round.currentTier('you')) round.unlock('you');
+        const next = input.value.slice(0, -1);
+        setInput(next);
+        if (next.length === 0 && round.currentTier('you')) round.unlock('you');
+        sync();
       }
+      return;
     }
     if (e.key === ' ') {
       const expectSpace = isAttack && round.expectedChar && round.expectedChar('you') === ' ';

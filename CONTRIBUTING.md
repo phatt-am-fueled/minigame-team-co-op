@@ -59,7 +59,7 @@ docs: explain round contract for new minigames
 ## 6. Definition of Done (เช็คก่อนเปิด PR)
 - [ ] `npm run build` ผ่าน
 - [ ] เปิด `npm run dev` ทดสอบด้วยมือ:
-  - [ ] โหมดที่แก้/เพิ่ม: host ยืน READY → START 3 วิ → countdown → เล่นจริง → จบ → กลับ lobby ได้
+  - [ ] โหมดที่แก้/เพิ่ม: host ยืน READY → กด START GAME ที่แผงขวา → หน้าจอ capture 4 วิ → เล่นจริง → จบ → กลับ lobby ได้
   - [ ] กรณีไม่พร้อม (spectator) ไม่พัง
   - [ ] โหมดอื่นทั้ง 3 โหมดเดิม (`normal`, `attack`, `team`, `boss`) ยังเล่นได้ตามปกติ
   - [ ] DevTools console ไม่มี error

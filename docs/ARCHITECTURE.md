@@ -89,9 +89,10 @@ export class ExampleRound {
 
 ## 6. ฉาก 3D — `src/shared/game/world.js`
 - `buildBooth()`, `buildLobby(mode, settings)`, `buildArena()`, `createResultPodium()`
-- **โซนในล็อบบี้:** `READY_ZONE {x:-7.5,z:1.35,w:5.2,d:9.3}` (ครึ่งบน A / ครึ่งล่าง B) · `START_PAD {x:8.15,z:-1.0,r:2.05}` · `MODE_ZONE {x:8.15,z:4.8,r:1.95}` · `SPAWN {0,10.55}`
-- `clampLobby(x,z)` จำกัดพื้นที่เดิน, `lobbySpawnSlot(i)` ช่องเกิด 12 ช่อง, `readyLaneOf(p)` → `'A'|'B'|null`
-- `rebuildLobbyModePanels(lobby, mode, settings)` อัปเดตแผ่น READY ตามโหมด (เขียว/แดง-น้ำเงิน/ฟ้า-แดง) โดยไม่สร้างฉากใหม่
+- **โซนในล็อบบี้:** `READY_ZONE {x:-5.7,z:1.7,w:8.0,d:6.4}` (ลานไม้ฝั่งซ้าย — โหมดทีม/บอสแบ่งซ้าย A แดง / ขวา B น้ำเงิน ด้วยตาข่ายกลางลาน x = −5.7) · `SPAWN {0,10.55}` · ไม่มีแผ่น START/CUSTOM บนหาดแล้ว (ย้ายขึ้นแผงขวา)
+- `clampLobby(x,z)` จำกัดพื้นที่เดิน, `lobbySpawnSlot(i)` ช่องเกิด 12 ช่อง, `readyLaneOf(p)` → `'A'|'B'|null` (ซ้าย/ขวาของตาข่าย), `readyLaneSpot(lane,k)` → ช่องยืน 2×5 ต่อฝั่ง
+- `rebuildLobbyModePanels(lobby, mode, settings)` อัปเดตพรม/ตาข่าย/ป้าย/ธงบนลาน READY ตามโหมด (เขียว / ซ้ายแดง-ขวาน้ำเงิน / ซ้ายฟ้า-ขวาแดง) โดยไม่สร้างฉากใหม่
+- ฉากประกอบ: ลานไม้ + รั้วเชือก (`buildReadyDeck`), ท่าเรือกลางอ่าว + เรือสปีดโบ๊ทผูกท่า/เรือพาย, เรือหัวโทงฝั่งขวา, โขดหินมนขนาบท่าเรือ, โฟมคลื่นริมหาด, ร่ม/เก้าอี้/โต๊ะเครื่องดื่มริมซ้าย, ปาล์มเอน + ปราสาททราย/ผ้าเช็ดตัว/ลูกบอลริมขวา
 - ฉากโทนทะเล: อ่าวเสี้ยว `shoreZ(x)`, ท่าเรือไม้, เกาะ+ประภาคาร, เรือใบ, เมฆ, พระอาทิตย์, พร็อพชายหาด — กล้องล็อบบี้ก้ม 27.5° (`CAM_OFFSET_Y/Z` ใน App.js) เพื่อเห็นหน้าตัวละครชัดและให้เส้นขอบฟ้าติดขอบบน
 
 ## 7. กล้อง/เลย์เอาต์
@@ -102,16 +103,17 @@ export class ExampleRound {
 ## 7.5 Multiplayer — PartyServer (Cloudflare Workers + Durable Objects)
 
 ```text
-client (src/shared/net/partyClient.js.js)               worker (server/index.js)
+client (src/shared/net/partyClient.js)               worker (server/index.js)
   WebSocket  wss://<worker>/parties/game-room/<roomCode>  ──►  GameRoom extends PartyServer.Server (1 DO ต่อ 1 ห้อง)
-  ส่ง: join / move / settings / start / score / result / backToLobby
+  ส่ง: join / move / settings / editing / start / score / result / backToLobby
   รับ: welcome / lobby / start / scores / results / error
 ```
 
 - **เปิดใช้เมื่อ:** มีค่า host (`VITE_PARTY_HOST` ตอน build, หรือ `localStorage.mm_party_host`, หรือ `?party=<host>` สำหรับ dev) — ถ้าไม่ตั้ง จะเล่นคนเดียวออฟไลน์เหมือนเดิม
 - **id แปลงฝั่ง client:** server ออก pid (สั้น ๆ) → `'you'` สำหรับตัวเอง, `'p_<pid>'` สำหรับคนอื่น (โค้ดเกม/UI ยังใช้ `'you'` เป็นผู้เล่นเครื่องนี้)
 - **Server เป็นเจ้าของ:** lobby snapshot (players/pos/rot/ready/team/settings/hostId) — ส่ง 8Hz เมื่อมีการเคลื่อนไหว/เปลี่ยนแปลง; host = คนแรกที่เข้า, ถ้า host ออกจากห้อง คนถัดไปเป็น host; ห้องเต็ม 12 คน; รหัสห้อง 4 หลัก (`create:true` จะได้ `room_taken` ถ้าห้องไม่ว่าง → client สุ่มใหม่; `create:false` ห้องว่าง → `room_not_found`)
-- **เริ่มเกม:** โฮสต์ยืน READY + START 3 วิ → ส่ง `start` → server ตั้ง `startAt = now + 3200ms`, ส่ง `start { roster (เฉพาะคน ready), settings, variant }` ให้ทุกคน → client เรียก `beginGame()` พร้อมกัน
+- **เริ่มเกม:** โฮสต์พร้อมบนลาน READY → กดปุ่ม START GAME ที่แผงขวา → ส่ง `start` → server ตรวจว่ามีคน ready อย่างน้อย 1 คน, ตั้ง `startAt = now + 4200ms`, ส่ง `start { roster (เฉพาะคน ready), settings, variant }` ให้ทุกคน → ทุก client แสดงหน้าจอ **Lobby Capture** (ภาพ canvas ล่าสุด + นับถอยหลัง 4→3→2→1 ตาม `startAt`) 4 วินาที → เรียก `beginGame({ instant: true })` พร้อมกัน (ไม่มี countdown ในเกมซ้ำ)
+- **สถานะหัวห้องตั้งค่า:** client ส่ง `editing {on}` ตอนโฮสต์เปิด/ปิดแผง CUSTOM → server ใส่ `hostEditing` ใน lobby snapshot → คนอื่นเห็น "หัวห้องกำลังตั้งค่าโหมด…"
 - **โหมดพิมพ์เร็วปกติ (multiplayer):** แต่ละเครื่องรัน `TypingRound` ของตัวเอง (คำสุ่มอิสระ — โหมดนี้ต่างคนต่างพิมพ์) ส่ง `score` ทุก 0.25 วิ (server กระจายเป็น `scores` ทุก ~150ms), ตอนจบส่ง `result {score,words,wpm,acc}`; server รวมเมื่อครบทุกคนหรือเลยเวลา +1.5 วิ → ส่ง `results {results(ranked)}` → client แสดงผล/โพเดียมจาก server (`applyNetResults`)
 - **โหมดอื่น (attack/team/boss):** ในห้องออนไลน์ที่มีคนเดียว เล่นได้ปกติแบบ local (`round._net = 'local-in-room'`); ถ้ามีหลายคน จะถูกบล็อกที่ START พร้อมข้อความ (ยังไม่ซิงก์เกมเพลย์)
 - **ฟังก์ชันหลัก:** `netOnlineLobby()`, `applyNetLobby()`, `sendNetMove()`, `netPushSettings()`, `onNetStart()`, `applyNetScores()`, `applyNetResults()` ใน `App.js`; ตัวแปร state ขึ้นต้น `net*`
@@ -120,7 +122,7 @@ client (src/shared/net/partyClient.js.js)               worker (server/index.js)
 ## 8. Debug hook — `window.__gameDebug`
 ใช้ใน console/Playwright ตอนเทสต์ (ไม่ต้องแก้โค้ด):
 `phase`, `players`, `round`, `me`, `profile`, `settings`, `selectedTier`, `camInfo`, `camZoom`, `camTarget`, `bossSnap`
-• `setPhase(p)` • `setMode(id)` • `selectTier(id)` • `forceStart()` (เริ่มเกมทันที) • `finish()` / `bossLose()` / `bossSetHp(n)` • `tp(x,z)` (ย้ายตัวเรา) • `project(idOrObj)` (พิกัดจอ) • `preview*`
+• `setPhase(p)` • `setMode(id)` • `selectTier(id)` • `start()` (กด START ผ่าน logic จริง) • `forceStart()` (เริ่มเกมทันที) • `lobbyStart` • `setReady(v)` • `toggleModePanel()` • `finish()` / `bossLose()` / `bossSetHp(n)` • `tp(x,z)` (ย้ายตัวเรา) • `project(idOrObj)` (พิกัดจอ) • `preview*`
 
 ## 9. ข้อจำกัดที่รู้อยู่ (หนี้ทางเทคนิค)
 - **Multiplayer v1 (PartyServer):** lobby + เริ่มเกม + คะแนน/ผลของโหมดพิมพ์เร็วปกติเท่านั้นที่ซิงก์; โหมด Attack/Team/Boss ในห้องหลายคนยังไม่ซิงก์ (เล่นได้คนเดียว), ยังไม่มี reconnect อัตโนมัติ/แอนิเมชันตัวละครระหว่างแข่ง; ไม่มีบอท/ผู้เล่นจำลอง; ถ้าไม่ตั้งค่า `VITE_PARTY_HOST` จะเล่นคนเดียวออฟไลน์เหมือนเดิม

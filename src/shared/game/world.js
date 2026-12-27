@@ -239,12 +239,10 @@ export function buildArena() {
 
 // ── ค่าคงที่ล็อบบี้ ──
 export const LOBBY = { w: 24, d: 17 };
-// ผัง "อ่าวเสี้ยว + ท่าเรือไม้" v5 (โซนออกไปด้านข้าง):
-// ซ้าย = READY แผ่นใหญ่แนวตั้ง (team/boss แบ่งครึ่งบน-ล่างด้วยเส้นตัดแนวนอน) · ขวา = START (บน ติดท่าเรือ/ป้ายไม้) + CUSTOM (ล่าง)
+// ผัง "อ่าวเสี้ยว + ลาน READY ชายหาด" v6 (START GAME / CUSTOM ย้ายขึ้นแผงขวาแล้ว):
+// ซ้าย = ลานไม้ READY (team/boss แบ่งซ้าย-ขวาด้วยตาข่ายวอลเลย์บอลกลางลาน) · กลาง = ท่าเรือ + เรือสปีดโบ๊ท/เรือพาย · ขวา = ทรายเล่น + ปาล์มเอน + พร็อพชายหาด
 // กลางล่าง = จุดรวมพล (spawn) · กลางบน = ท่าเรือ & อ่าว · ด้านหลัง = ทะเล/เกาะ/ประภาคารติดขอบฟ้า
-export const READY_ZONE = { x: -7.5, z: 1.35, w: 5.2, d: 9.3 };     // x −10.1..−4.9 · z −3.3..6.0 · ครึ่ง A (บน) z −3.3..1.35 · ครึ่ง B (ล่าง) z 1.35..6.0
-export const START_PAD = { x: 8.15, z: -1.0, r: 2.05 };             // x 6.1..10.2 · z −3.05..1.05
-export const MODE_ZONE = { x: 8.15, z: 4.8, r: 1.95 };              // x 6.2..10.1 · z 2.85..6.75
+export const READY_ZONE = { x: -5.7, z: 1.7, w: 8.0, d: 6.4 };     // x −9.7..−1.7 · z −1.5..4.9 · team/boss: ซ้าย A (แดง) x<−5.7 · ขวา B (น้ำเงิน) x>−5.7
 export const SPAWN = { x: 0, z: 10.55 };
 const LOBBY_Z_MIN = -6.9;
 const LOBBY_Z_MAX = 11.5;
@@ -279,40 +277,35 @@ export function shoreZ(x) {
 export function inReadyZone(p) {
   return Math.abs(p.x - READY_ZONE.x) < READY_ZONE.w / 2 && Math.abs(p.z - READY_ZONE.z) < READY_ZONE.d / 2;
 }
-// ครึ่งของ READY ที่ยืนอยู่ (เส้นแบ่งแนวนอนที่ z = READY_ZONE.z): 'A' = ครึ่งบน/ฝั่งทะเล (แดง/หลบ) · 'B' = ครึ่งล่าง/ฝั่งทางเข้า (น้ำเงิน/โจมตี) · null = อยู่นอกแผ่น
+// ฝั่งของ READY ที่ยืนอยู่ (ตาข่ายกลางลาน x = READY_ZONE.x): 'A' = ฝั่งซ้าย (ทีมแดง/หลบ) · 'B' = ฝั่งขวา (ทีมน้ำเงิน/โจมตี) · null = อยู่นอกลาน
 export function readyLaneOf(p) {
   if (!inReadyZone(p)) return null;
-  return p.z < READY_ZONE.z ? 'A' : 'B';
+  return p.x < READY_ZONE.x ? 'A' : 'B';
 }
-// ช่องยืนจำลองในเลนทีม (3 คอลัมน์ × 4 แถวต่อครึ่ง เรียงจากแถวเหนือลงใต้) — ใช้กับ AI ในเลน / วางบอทหลังจัดทีม
+// ช่องยืนในเลนทีม (2 คอลัมน์ × 5 แถวต่อฝั่ง = 10 ที่/ทีม) — ใช้กับผู้เล่นที่ถูกจัดทีมจากแผง CUSTOM
 export function readyLaneSpot(lane = 'A', k = 0) {
-  const col = ((k % 3) + 3) % 3, row = Math.floor(Math.max(0, k) / 3) % 4;
-  const cz = READY_ZONE.z + (lane === 'B' ? 1 : -1) * READY_ZONE.d / 4;
-  return { x: READY_ZONE.x + (col - 1) * 1.45, z: cz + (-1.6 + row * 1.07) };
+  const col = ((k % 2) + 2) % 2, row = Math.floor(Math.max(0, k) / 2) % 5;
+  const dir = lane === 'B' ? 1 : -1;
+  const cx = READY_ZONE.x + dir * (READY_ZONE.w / 4 + 0.15);
+  return { x: cx + dir * (col - 0.5) * 1.85, z: READY_ZONE.z - 2.1 + row * 1.05 };
 }
-// ลักษณะแถบ READY ตามโหมด: ปกติ/Attack = เขียวทั้งแถบ · Team = ครึ่งแดง/น้ำเงิน · Boss = ครึ่งหลบ/โจมตี
+// ลักษณะลาน READY ตามโหมด: ปกติ/Attack = พรมเขียวผืนเดียว · Team = ซ้ายแดง/ขวาน้ำเงิน · Boss = ซ้ายฟ้า/ขวาแดง
 export function readyZoneLayout(mode) {
   const v = mode && mode.variant;
   const tc = (mode && mode.teamColors) || ['#ef4444', '#3b82f6'];
   if (v === 'team') {
     return { split: true, halves: [
-      { team: 'A', color: tc[0], title: '🔴 ทีมแดง', sub: 'ยืนฝั่งนี้ = พร้อม ✓' },      // ครึ่งบน (ฝั่งทะเล)
-      { team: 'B', color: tc[1], title: '🔵 ทีมน้ำเงิน', sub: 'ยืนฝั่งนี้ = พร้อม ✓' },    // ครึ่งล่าง (ฝั่งทางเข้า)
+      { team: 'A', color: tc[0] || '#ef4444', icon: '🔴', title: 'TEAM A', sub: '🔴 ทีมแดง · ฝั่งซ้าย' },       // ซ้าย
+      { team: 'B', color: tc[1] || '#3b82f6', icon: '🔵', title: 'TEAM B', sub: '🔵 ทีมน้ำเงิน · ฝั่งขวา' },    // ขวา
     ] };
   }
   if (v === 'boss') {
     return { split: true, halves: [
-      { team: 'A', color: tc[0], title: '🛡️ ฝั่งหลบ', sub: 'ยืนฝั่งนี้ = พร้อม ✓' },
-      { team: 'B', color: tc[1], title: '⚔️ ฝั่งโจมตี', sub: 'ยืนฝั่งนี้ = พร้อม ✓' },
+      { team: 'A', color: tc[0] || '#3b82f6', icon: '🛡️', title: 'TEAM A', sub: '🛡️ ฝั่งหลบ · ซ้าย' },
+      { team: 'B', color: tc[1] || '#ef4444', icon: '⚔️', title: 'TEAM B', sub: '⚔️ ฝั่งโจมตี · ขวา' },
     ] };
   }
-  return { split: false, color: '#00E0A4', title: 'READY ✓', sub: 'ยืนตรงนี้ = พร้อมเล่น', foot: 'พร้อมแล้วไปที่ START ฝั่งขวา' };
-}
-export function inStartPad(p) {
-  return Math.hypot(p.x - START_PAD.x, p.z - START_PAD.z) < START_PAD.r;
-}
-export function inModeZone(p) {
-  return Math.hypot(p.x - MODE_ZONE.x, p.z - MODE_ZONE.z) < MODE_ZONE.r;
+  return { split: false, color: '#00E0A4', icon: '✅', title: 'READY', sub: 'ยืนบนลานไม้ = พร้อมเล่น' };
 }
 export function clampLobby(x, z) {
   const cx = Math.max(-LOBBY_X_LIMIT, Math.min(LOBBY_X_LIMIT, x));
@@ -517,6 +510,7 @@ function addFlag(parent, { x, z, color }) {
     new THREE.MeshStandardMaterial({ color, side: THREE.DoubleSide, roughness: 0.6 })
   );
   flag.position.set(0.42, 1.05, 0); flag.castShadow = true; g.add(flag);
+  flag.userData = { isBuntingFlag: true, phase: x * 0.6 + z * 0.4, sway: 0.3 };
   const ball = new THREE.Mesh(
     new THREE.SphereGeometry(0.11, 12, 10),
     new THREE.MeshStandardMaterial({ color: '#fde047', roughness: 0.3 })
@@ -725,10 +719,10 @@ function readySlabFrame(x, W, H, color) {
   x.beginPath(); x.roundRect(m + 30, m + 30, bw - 60, bh - 60, r - 22); x.stroke();
 }
 
-// ── ครึ่ง READY (team/boss): แผ่นสี่เหลี่ยมจัตุรัส ข้อความแนวนอน อ่านซ้าย→ขวา ──
-// ยืดแกนลึก (canvas Y) 2 เท่า เพื่อชดเชยกล้องก้มต่ำ (sin 28° ≈ 0.47) — บนจอตัวหนังสือได้สัดส่วนปกติ
-function readyHalfTexture(pw, pd, { color = '#ef4444', title = '', sub = '' } = {}) {
-  const PX = 200, K = 2.0;
+// ── พรม READY บนลานไม้: แผ่นแนวนอน อ่านซ้าย→ขวา ──
+// ยืดแกนลึก (canvas Y) 1.7 เท่า ชดเชยกล้องก้มต่ำ (sin 28° ≈ 0.47) — บนจอตัวหนังสือได้สัดส่วนปกติ
+function readyMatTexture(pw, pd, { color = '#00E0A4', title = 'READY', sub = '' } = {}) {
+  const PX = 260, K = 1.58;
   const W = Math.round(pw * PX), H = Math.round(pd * PX);
   const c = document.createElement('canvas'); c.width = W; c.height = H;
   const x = c.getContext('2d');
@@ -739,23 +733,23 @@ function readyHalfTexture(pw, pd, { color = '#ef4444', title = '', sub = '' } = 
   const ys = H / (2 * K);
   x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round';
   // title ใหญ่
-  let fs = 172;
-  const maxW = W - 100;
+  let fs = Math.min(280, Math.round(H / 4.8));
+  const maxW = W - 110;
   x.font = '900 ' + fs + 'px ' + READY_FONT;
   const tw = x.measureText(title).width;
   if (tw > maxW) { fs = Math.floor(fs * maxW / tw); x.font = '900 ' + fs + 'px ' + READY_FONT; }
-  const ty = -ys * 0.38;
-  x.lineWidth = Math.max(12, fs * 0.09); x.strokeStyle = '#ffffff';
+  const ty = -ys * 0.36;
+  x.lineWidth = Math.max(12, fs * 0.1); x.strokeStyle = '#ffffff';
   x.strokeText(title, 0, ty);
   x.fillStyle = '#0B0B12';
   x.fillText(title, 0, ty);
   // sub ในแคปซูลขาวขอบดำ
-  let subFs = 94;
+  let subFs = Math.min(124, Math.round(H / 10.5));
   x.font = '800 ' + subFs + 'px ' + READY_FONT;
   let pillW = Math.ceil(x.measureText(sub).width) + Math.round(subFs * 1.25);
-  if (pillW > W - 90) { const k = (W - 90) / pillW; subFs = Math.floor(subFs * k); x.font = '800 ' + subFs + 'px ' + READY_FONT; pillW = Math.ceil(x.measureText(sub).width) + Math.round(subFs * 1.25); }
-  const pillH = Math.round(subFs * 1.62);
-  const py = ys * 0.52;
+  if (pillW > W - 100) { const k = (W - 100) / pillW; subFs = Math.floor(subFs * k); x.font = '800 ' + subFs + 'px ' + READY_FONT; pillW = Math.ceil(x.measureText(sub).width) + Math.round(subFs * 1.25); }
+  const pillH = Math.round(subFs * 1.66);
+  const py = ys * 0.56;
   x.fillStyle = '#0B0B12';
   x.beginPath(); x.roundRect(-pillW / 2 + 6, py - pillH / 2 + 7, pillW, pillH, pillH / 2); x.fill();
   x.fillStyle = '#ffffff';
@@ -770,52 +764,49 @@ function readyHalfTexture(pw, pd, { color = '#ef4444', title = '', sub = '' } = 
   return t;
 }
 
-// ── แผ่น READY เดี่ยวแนวตั้ง (โหมดปกติ/Attack): 3 บรรทัดขนานตามยาว อ่านจากล่าง→บน ──
-// ยืดแกนอ่าน 1.25 เท่า ให้ตัวอักษรดูโปร่งขึ้นเมื่อกล้องก้มต่ำ
-function readyStripTexture(pw, pd, { color = '#00E0A4', title = 'READY ✓', sub = 'ยืนตรงนี้ = พร้อมเล่น', hint = '' } = {}) {
-  const PX = 180, K = 1.25;
-  const W = Math.round(pw * PX), H = Math.round(pd * PX);
-  const c = document.createElement('canvas'); c.width = W; c.height = H;
+// ── ลายแผ่นไม้ระแนงของลาน READY (canvas texture) ──
+function deckPlankTexture() {
+  const c = document.createElement('canvas'); c.width = 1024; c.height = 512;
   const x = c.getContext('2d');
-  readySlabFrame(x, W, H, color);
-  x.save();
-  x.translate(W / 2, H / 2);
-  x.rotate(-Math.PI / 2);                // +x = ขึ้นเหนือ (ตามยาวแผ่น), +y = ไปทางขวา
-  x.scale(K, 1);
-  const yLim = W / 2;
-  const xLim = H / (2 * K);
-  const span = xLim * 2 - 60;
-  x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round';
-  // title
-  let fs = 300;
-  x.font = '900 ' + fs + 'px ' + READY_FONT;
-  const tw = x.measureText(title).width * K;
-  if (tw > span) { fs = Math.floor(fs * span / tw); x.font = '900 ' + fs + 'px ' + READY_FONT; }
-  fs = Math.min(fs, 262);
-  x.font = '900 ' + fs + 'px ' + READY_FONT;
-  x.lineWidth = Math.max(12, fs * 0.08); x.strokeStyle = '#ffffff';
-  x.strokeText(title, 0, -yLim * 0.15);
-  x.fillStyle = '#0B0B12';
-  x.fillText(title, 0, -yLim * 0.15);
-  // แถบข้อความขนาน (แคปซูลขาวขอบดำ)
-  const pill = (txt, fs2, yPos) => {
-    x.font = '800 ' + fs2 + 'px ' + READY_FONT;
-    let raw = Math.ceil(x.measureText(txt).width * K) + fs2 * 1.35;
-    if (raw > span) { const k = span / raw; fs2 = Math.floor(fs2 * k); x.font = '800 ' + fs2 + 'px ' + READY_FONT; raw = Math.ceil(x.measureText(txt).width * K) + fs2 * 1.35; }
-    const L = Math.min(span, raw) / K;
-    const h = Math.round(fs2 * 1.66);
-    x.fillStyle = '#0B0B12';
-    x.beginPath(); x.roundRect(-L / 2 + 6, yPos - h / 2 + 7, L, h, h / 2); x.fill();
-    x.fillStyle = '#ffffff';
-    x.beginPath(); x.roundRect(-L / 2, yPos - h / 2, L, h, h / 2); x.fill();
-    x.lineWidth = 8; x.strokeStyle = '#0B0B12';
-    x.beginPath(); x.roundRect(-L / 2, yPos - h / 2, L, h, h / 2); x.stroke();
-    x.fillStyle = '#0B0B12';
-    x.fillText(txt, 0, yPos + 2);
-  };
-  pill(sub, 92, yLim * 0.46);
-  if (hint) pill(hint, 78, -yLim * 0.69);
-  x.restore();
+  const base = ['#dba664', '#d09a57', '#e2b071', '#c9924e', '#d7a05c', '#e6b877'];
+  const rows = 10, rh = 512 / rows;
+  let seed = 17;
+  const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  for (let r = 0; r < rows; r++) {
+    let x0 = -rnd() * 160;
+    while (x0 < 1024) {
+      const w = 180 + rnd() * 190;
+      x.fillStyle = base[Math.floor(rnd() * base.length)];
+      x.fillRect(x0, r * rh, w, rh);
+      x.strokeStyle = 'rgba(120,72,30,0.2)'; x.lineWidth = 2;
+      for (let g = 0; g < 3; g++) {
+        const gy = r * rh + 6 + rnd() * (rh - 12);
+        x.beginPath(); x.moveTo(x0 + 6, gy); x.lineTo(x0 + w - 6, gy + (rnd() - 0.5) * 6); x.stroke();
+      }
+      x.fillStyle = 'rgba(92,54,20,0.55)';
+      x.fillRect(x0 + w - 3, r * rh, 3, rh);
+      x.fillStyle = 'rgba(60,36,14,0.7)';
+      x.beginPath(); x.arc(x0 + 12, r * rh + rh / 2, 2.6, 0, Math.PI * 2); x.fill();
+      x.beginPath(); x.arc(x0 + w - 14, r * rh + rh / 2, 2.6, 0, Math.PI * 2); x.fill();
+      x0 += w;
+    }
+    x.fillStyle = 'rgba(88,50,18,0.6)';
+    x.fillRect(0, (r + 1) * rh - 2.5, 1024, 3);
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+// ── ลายตาข่ายวอลเลย์บอลชายหาด (โปร่งใส + เทปขาวบน/ล่าง) ──
+function volleyNetTexture() {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 128;
+  const x = c.getContext('2d');
+  x.clearRect(0, 0, 512, 128);
+  x.strokeStyle = 'rgba(255,255,255,0.95)'; x.lineWidth = 4;
+  for (let i = 0; i <= 32; i++) { const px = i * 16; x.beginPath(); x.moveTo(px, 0); x.lineTo(px, 128); x.stroke(); }
+  for (let j = 0; j <= 6; j++) { const py = j * 21.3; x.beginPath(); x.moveTo(0, py); x.lineTo(512, py); x.stroke(); }
+  x.fillStyle = '#ffffff'; x.fillRect(0, 0, 512, 14); x.fillRect(0, 116, 512, 12);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   return t;
@@ -832,7 +823,117 @@ function disposeReadyNode(parent, node) {
   });
 }
 
-// ── แผ่น READY ริมซ้าย: เขียวทั้งแผ่น (ปกติ/Attack) หรือแบ่งครึ่งบน-ล่าง 2 ทีม (Team/Boss) ──
+// ── เสาลาน + ราวเชือกรอบลานไม้ READY (สร้างครั้งเดียวตอน buildLobby) ──
+function buildReadyDeck(parent) {
+  const g = new THREE.Group();
+  g.name = 'readyDeck';
+  const RZ = READY_ZONE;
+  const hw = RZ.w / 2, hd = RZ.d / 2;
+  // แผ่นไม้ระแนง
+  const plank = new THREE.Mesh(
+    new THREE.PlaneGeometry(RZ.w + 0.7, RZ.d + 0.7),
+    new THREE.MeshStandardMaterial({ map: deckPlankTexture(), roughness: 0.86, color: '#fff7ea' })
+  );
+  plank.rotation.x = -Math.PI / 2;
+  plank.position.set(RZ.x, 0.048, RZ.z);
+  plank.receiveShadow = true;
+  g.add(plank);
+  // ขอบไม้รอบลาน
+  const edgeMat = new THREE.MeshStandardMaterial({ color: '#8a5524', roughness: 0.82 });
+  const edgeMatDark = new THREE.MeshStandardMaterial({ color: '#6b3f19', roughness: 0.86 });
+  const addBeam = (w, d, x, z, mat = edgeMat) => {
+    const b = new THREE.Mesh(new THREE.BoxGeometry(w, 0.12, d), mat);
+    b.position.set(x, 0.06, z); b.castShadow = true; b.receiveShadow = true; g.add(b);
+  };
+  const ew = RZ.w + 0.9, ed = RZ.d + 0.9;
+  addBeam(ew, 0.16, RZ.x, RZ.z - ed / 2);
+  addBeam(ew, 0.16, RZ.x, RZ.z + ed / 2);
+  addBeam(0.16, ed, RZ.x - ew / 2, RZ.z);
+  addBeam(0.16, ed, RZ.x + ew / 2, RZ.z);
+  // ขั้นบันไดไม้ด้านหน้า (ตรงช่องทางเข้า)
+  for (let i = 0; i < 2; i++) {
+    const step = new THREE.Mesh(new THREE.BoxGeometry(2.9 - i * 0.3, 0.07, 0.34), i ? edgeMat : edgeMatDark);
+    step.position.set(RZ.x, 0.04, RZ.z + hd + 0.68 + i * 0.36);
+    step.receiveShadow = true; step.castShadow = true;
+    g.add(step);
+  }
+  // เสาไม้เตี้ย + ราวเชือก รอบลาน (เว้นช่องทางเข้ากลางด้านหน้า)
+  const postMat = new THREE.MeshStandardMaterial({ color: '#7c4a1e', roughness: 0.85 });
+  const capMat = new THREE.MeshStandardMaterial({ color: '#fde68a', roughness: 0.5 });
+  const ropeMat = new THREE.MeshStandardMaterial({ color: '#fef3c7', roughness: 0.7 });
+  const fx = RZ.x, fz = RZ.z;
+  const bx = hw + 0.66, bz = hd + 0.66;
+  const postH = 0.6;
+  const addPost = (x, z) => {
+    const p = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.085, postH, 8), postMat);
+    p.position.set(x, postH / 2, z); p.castShadow = true; g.add(p);
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.085, 8, 6), capMat);
+    cap.position.set(x, postH + 0.02, z); g.add(cap);
+    return { x, y: postH - 0.08, z };
+  };
+  const zBack = fz - bz, zFront = fz + bz;
+  const backL = addPost(fx - bx, zBack), backC = addPost(fx, zBack), backR = addPost(fx + bx, zBack);
+  const leftM = addPost(fx - bx, fz), rightM = addPost(fx + bx, fz);
+  const gapPost = 1.75;                       // ห่างจากกลางลาน → ช่องทางเข้ากว้าง 3.5
+  const frontLIn = addPost(fx - gapPost, zFront), frontLOut = addPost(fx - bx, zFront);
+  const frontRIn = addPost(fx + gapPost, zFront), frontROut = addPost(fx + bx, zFront);
+  const addRope = (a, b, sag = 0.14) => {
+    const mid = new THREE.Vector3((a.x + b.x) / 2, (a.y + b.y) / 2 - sag, (a.z + b.z) / 2);
+    const curve = new THREE.QuadraticBezierCurve3(new THREE.Vector3(a.x, a.y, a.z), mid, new THREE.Vector3(b.x, b.y, b.z));
+    const rope = new THREE.Mesh(new THREE.TubeGeometry(curve, 12, 0.032, 5), ropeMat);
+    rope.castShadow = true; g.add(rope);
+  };
+  addRope(frontLOut, leftM); addRope(leftM, backL);
+  addRope(backL, backC); addRope(backC, backR);
+  addRope(backR, rightM); addRope(rightM, frontROut);
+  addRope(frontLOut, frontLIn); addRope(frontRIn, frontROut);
+  parent.add(g);
+  return g;
+}
+
+// ── ตาข่ายวอลเลย์บอลกลางลาน (กั้นฝั่งซ้าย A / ขวา B) ──
+function addBeachNet(parent, { x, z1, z2, postH = 1.42 }) {
+  const g = new THREE.Group();
+  const postMat = new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.6 });
+  const capMat = new THREE.MeshStandardMaterial({ color: '#FFD600', roughness: 0.4 });
+  for (const z of [z1, z2]) {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.095, postH, 10), postMat);
+    post.position.set(x, postH / 2, z); post.castShadow = true; g.add(post);
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 8), capMat);
+    cap.position.set(x, postH + 0.03, z); g.add(cap);
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.27, 0.07, 12), postMat);
+    base.position.set(x, 0.06, z); g.add(base);
+  }
+  const len = Math.abs(z2 - z1);
+  const netH = 0.78;
+  const netMid = postH - netH / 2 - 0.06;
+  const net = new THREE.Mesh(
+    new THREE.PlaneGeometry(len, netH),
+    new THREE.MeshBasicMaterial({ map: volleyNetTexture(), transparent: true, opacity: 0.96, side: THREE.DoubleSide, depthWrite: false })
+  );
+  net.rotation.y = Math.PI / 2;               // ระนาบ YZ ตามแนวซ้าย-ขวา
+  net.position.set(x, netMid, (z1 + z2) / 2);
+  net.renderOrder = 3;
+  g.add(net);
+  const tapeMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.5 });
+  for (const y of [postH - 0.06, postH - netH - 0.06]) {
+    const tape = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.075, len), tapeMat);
+    tape.position.set(x, y, (z1 + z2) / 2);
+    g.add(tape);
+  }
+  // เชือกดึงยอดเสาไปปักพื้น (สองฝั่ง)
+  const ropeMat = new THREE.MeshStandardMaterial({ color: '#0B0B12', roughness: 0.7 });
+  for (const [zPost, dir] of [[z1, -1], [z2, 1]]) {
+    const rope = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, postH * 1.15, 5), ropeMat);
+    rope.position.set(x, postH / 2 - 0.06, zPost + dir * 0.33);
+    rope.rotation.x = dir * 0.46;
+    g.add(rope);
+  }
+  parent.add(g);
+  return g;
+}
+
+// ── ลาน READY ฝั่งซ้าย: พรมเขียวผืนเดียว (ปกติ/Attack) หรือ 2 ฝั่งซ้าย-ขวา + ตาข่ายกลางลาน (Team/Boss) ──
 function rebuildReadyZone(parent, mode) {
   if (!parent) return;
   const lay = readyZoneLayout(mode);
@@ -842,38 +943,54 @@ function rebuildReadyZone(parent, mode) {
   for (const c of [...parent.children]) {
     if (c.userData && c.userData.isReadyZone) disposeReadyNode(parent, c);
   }
+  const RZ = READY_ZONE;
+  const hw = RZ.w / 2, hd = RZ.d / 2;
+  const zone = new THREE.Group();
+  zone.userData.isReadyZone = true;
+
   const glowT = glowTexture();
   const addGlow = (x, z, color, gw, gd, opacity) => {
     const m = new THREE.Mesh(
       new THREE.PlaneGeometry(gw, gd),
       new THREE.MeshBasicMaterial({ map: glowT, color, transparent: true, opacity, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })
     );
-    m.rotation.x = -Math.PI / 2; m.position.set(x, 0.04, z);
-    m.userData.isReadyZone = true; parent.add(m);
+    m.rotation.x = -Math.PI / 2; m.position.set(x, 0.06, z);
+    m.userData = { isReadyGlow: true, baseOpacity: opacity, opAmp: 0.06, phase: x * 0.3 + z * 0.2 };
+    zone.add(m);
   };
-  const addSlab = (cx, cz, pw, pd, opts) => {
+  const addMat = (cx, cz, pw, pd, opts) => {
     const m = new THREE.Mesh(
       new THREE.PlaneGeometry(pw, pd),
-      new THREE.MeshBasicMaterial({ map: (opts.half ? readyHalfTexture(pw, pd, opts) : readyStripTexture(pw, pd, opts)), transparent: true, depthWrite: false })
+      new THREE.MeshBasicMaterial({ map: readyMatTexture(pw, pd, opts), transparent: true, depthWrite: false })
     );
-    m.rotation.x = -Math.PI / 2; m.position.set(cx, 0.07, cz); m.renderOrder = 2;
-    m.userData.isReadyZone = true; parent.add(m);
+    m.rotation.x = -Math.PI / 2; m.position.set(cx, 0.074, cz); m.renderOrder = 2;
+    zone.add(m);
   };
-  const over = 0.1;
+  const matMargin = 0.42;
+  const matW = RZ.w - matMargin * 2;          // 7.16
+  const matD = RZ.d - matMargin * 2;          // 5.56
+  const signZ = RZ.z - hd - 1.02;
   if (!lay.split) {
-    addSlab(READY_ZONE.x, READY_ZONE.z, READY_ZONE.w + over * 2, READY_ZONE.d + over * 2, { color: lay.color, title: lay.title, sub: lay.sub, hint: lay.foot });
-    addGlow(READY_ZONE.x, READY_ZONE.z, lay.color, READY_ZONE.w + 5.2, READY_ZONE.d + 2.4, 0.2);
+    addMat(RZ.x, RZ.z, matW, matD, { color: lay.color, title: lay.title, sub: lay.sub });
+    addGlow(RZ.x, RZ.z, lay.color, RZ.w + 3.8, RZ.d + 2.2, 0.22);
+    addWoodSign(zone, { x: RZ.x, y: 0.1, z: signZ, rotY: 0, w: 3.1, h: 1.02, title: 'READY ZONE', sub: 'ยืนบนลานไม้ = พร้อมเล่น', color: lay.color });
+    addFlag(zone, { x: RZ.x - hw + 0.22, z: RZ.z - hd + 0.18, color: lay.color });
+    addFlag(zone, { x: RZ.x + hw - 0.22, z: RZ.z - hd + 0.18, color: lay.color });
   } else {
-    const gap = 0.16;                                 // ร่องระหว่างสองครึ่ง (เส้นแบ่งแนวนอนที่ z = READY_ZONE.z)
-    const halfD = READY_ZONE.d / 2 - gap / 2;
-    const planeW = READY_ZONE.w + over * 2, planeD = halfD + over;
+    const gap = 0.5;
+    const halfW = (matW - gap) / 2;
     lay.halves.forEach((h, i) => {
-      const s = i === 0 ? -1 : 1;                    // A = ครึ่งบน (ฝั่งทะเล) · B = ครึ่งล่าง (ฝั่งทางเข้า)
-      const cz = READY_ZONE.z + s * (gap / 2 + halfD / 2);
-      addSlab(READY_ZONE.x, cz, planeW, planeD, { half: true, color: h.color, title: h.title, sub: h.sub });
-      addGlow(READY_ZONE.x, cz, h.color, READY_ZONE.w + 5.2, halfD + 2.4, 0.2);
+      const dir = i === 0 ? -1 : 1;             // A = ฝั่งซ้าย · B = ฝั่งขวา
+      const cx = RZ.x + dir * (gap / 2 + halfW / 2);
+      addMat(cx, RZ.z, halfW, matD, { color: h.color, title: h.title, sub: h.sub });
+      addGlow(cx, RZ.z, h.color, halfW + 2.6, RZ.d + 1.6, 0.22);
+      addWoodSign(zone, { x: cx, y: 0.1, z: signZ, rotY: 0, w: 2.55, h: 0.94, title: h.title, sub: h.sub, color: h.color });
+      addFlag(zone, { x: RZ.x + dir * (hw - 0.22), z: RZ.z - hd + 0.18, color: h.color });
+      addFlag(zone, { x: RZ.x + dir * (hw - 0.22), z: RZ.z + hd - 0.15, color: h.color });
     });
+    addBeachNet(zone, { x: RZ.x, z1: RZ.z - hd + 0.35, z2: RZ.z + hd - 0.35 });
   }
+  parent.add(zone);
 }
 
 // ── ไอคอนวาดบน texture: มงกุฎ / เกียร์ (ขาว) ──
@@ -1282,9 +1399,10 @@ function buildOcean(parent) {
 
   // 4) โฟมคลื่นโค้งริมฝั่ง 3 ชั้น (ตามแนวอ่าวเสี้ยว)
   const layers = [
-    { near: 0.22, far: -0.95, y: 0.05, op: 0.92, ph: 0, u: 4.2 },
-    { near: -0.55, far: -1.5, y: 0.062, op: 0.62, ph: 1.7, u: 3.4 },
-    { near: -1.25, far: -2.05, y: 0.074, op: 0.42, ph: 3.2, u: 2.8 },
+    { near: 0.42, far: 0.06, y: 0.052, op: 0.98, ph: 0.6, u: 5.2, sway: 0.3, opAmp: 0.06 },
+    { near: 0.16, far: -0.95, y: 0.05, op: 0.92, ph: 0, u: 4.2, sway: 0.24, opAmp: 0.14 },
+    { near: -0.6, far: -1.5, y: 0.062, op: 0.62, ph: 1.7, u: 3.4, sway: 0.2, opAmp: 0.16 },
+    { near: -1.3, far: -2.05, y: 0.074, op: 0.42, ph: 3.2, u: 2.8, sway: 0.16, opAmp: 0.16 },
   ];
   layers.forEach((L, i) => {
     const geo = shoreRibbonGeometry(-BAY_HALF_W, BAY_HALF_W,
@@ -1294,7 +1412,7 @@ function buildOcean(parent) {
     }));
     foam.position.y = L.y;
     foam.renderOrder = 1;
-    foam.userData = { isFoam: true, phase: L.ph, baseZ: 0, baseOpacity: L.op, opAmp: 0.16, sway: 0.2 };
+    foam.userData = { isFoam: true, phase: L.ph, baseZ: 0, baseOpacity: L.op, opAmp: L.opAmp ?? 0.16, sway: L.sway ?? 0.2 };
     parent.add(foam);
   });
   return ocean;
@@ -1667,18 +1785,20 @@ function woodSignTexture(title, sub, color = '#FFD600') {
   t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }
-function addWoodSign(parent, { x = 0, y = 0.38, z = -4.6, rotY = 0, w = 3.1, h = 1.1, title = 'START GAME', sub = 'โฮสต์ยืน 3 วิ = เริ่มเกม', color = '#FFD600' } = {}) {
+function addWoodSign(parent, { x = 0, y = 0.38, z = -4.6, rotY = 0, w = 3.1, h = 1.1, title = 'READY ZONE', sub = 'ยืนบนลานไม้ = พร้อมเล่น', color = '#00E0A4' } = {}) {
   const g = new THREE.Group();
   const postMat = new THREE.MeshStandardMaterial({ color: '#7c4a1e', roughness: 0.86 });
+  const lift = 0.72;                         // ยกป้ายให้พ้นแนวราวเชือก/ขอบลาน
+  const postH = h + lift + 0.62;
   for (const sx of [-1, 1]) {
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.1, h + 0.75, 8), postMat);
-    post.position.set(sx * w * 0.34, (h + 0.75) / 2 - 0.1, 0);
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.1, postH, 8), postMat);
+    post.position.set(sx * w * 0.34, postH / 2 - 0.08, 0);
     post.castShadow = true; g.add(post);
   }
   const board = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.14), new THREE.MeshStandardMaterial({ color: '#8a5524', roughness: 0.8 }));
-  board.position.set(0, h / 2 + 0.42, 0.0); board.castShadow = true; g.add(board);
+  board.position.set(0, h / 2 + lift, 0.0); board.castShadow = true; g.add(board);
   const face = new THREE.Mesh(new THREE.PlaneGeometry(w + 0.06, h + 0.06), new THREE.MeshBasicMaterial({ map: woodSignTexture(title, sub, color) }));
-  face.position.set(0, h / 2 + 0.42, 0.075); g.add(face);
+  face.position.set(0, h / 2 + lift, 0.075); g.add(face);
   g.position.set(x, y, z);
   g.rotation.y = rotY;
   parent.add(g);
@@ -2063,13 +2183,120 @@ function addCrab(parent, x, z, color = '#FF3B30') {
   parent.add(g);
 }
 
+// ── โต๊ะเครื่องดื่มริมชายหาด (โต๊ะไม้กลมเตี้ย + แก้วน้ำหวาน + มะพร้าว) ──
+function addDrinkTable(parent, x, z, rot = 0) {
+  const g = new THREE.Group();
+  const woodMat = new THREE.MeshStandardMaterial({ color: '#b45309', roughness: 0.82 });
+  const top = new THREE.Mesh(new THREE.CylinderGeometry(0.56, 0.56, 0.09, 20), woodMat);
+  top.position.y = 0.62; top.castShadow = true; top.receiveShadow = true; g.add(top);
+  const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 0.58, 10), woodMat);
+  leg.position.y = 0.31; leg.castShadow = true; g.add(leg);
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, 0.07, 14), woodMat);
+  base.position.y = 0.035; base.castShadow = true; g.add(base);
+  // แก้วน้ำส้ม + น้ำแดง (cylinder ใส + หลอด)
+  const drinks = [['#fb923c', -0.2, 0.08], ['#f472b6', 0.18, -0.1]];
+  for (const [col, dx, dz] of drinks) {
+    const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.06, 0.22, 10), new THREE.MeshStandardMaterial({ color: col, roughness: 0.25, transparent: true, opacity: 0.9 }));
+    glass.position.set(dx, 0.78, dz); glass.castShadow = true; g.add(glass);
+    const straw = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.34, 5), new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.5 }));
+    straw.position.set(dx + 0.03, 0.93, dz); straw.rotation.z = -0.22; g.add(straw);
+  }
+  // มะพร้าว (ลูกกลมน้ำตาล + ฝาขาว + หลอด)
+  const coco = new THREE.Mesh(new THREE.SphereGeometry(0.16, 14, 10), new THREE.MeshStandardMaterial({ color: '#65a30d', roughness: 0.7 }));
+  coco.position.set(0.02, 0.8, 0.2); coco.castShadow = true; g.add(coco);
+  const cocoTop = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.04, 12), new THREE.MeshStandardMaterial({ color: '#fef9c3', roughness: 0.5 }));
+  cocoTop.position.set(0.02, 0.955, 0.2); g.add(cocoTop);
+  const cocoStraw = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.36, 5), new THREE.MeshStandardMaterial({ color: '#FF2D87', roughness: 0.5 }));
+  cocoStraw.position.set(0.07, 1.1, 0.2); cocoStraw.rotation.z = -0.28; g.add(cocoStraw);
+  g.position.set(x, 0, z); g.rotation.y = rot;
+  parent.add(g);
+  return g;
+}
+
+// ── เรือสปีดโบ๊ทผูกท่าเรือ (ตัวถังขาว-แดง กระจกหน้ารถ ที่นั่ง มอเตอร์ท้าย — โคลงเบา ๆ ตามคลื่น) ──
+function addSpeedBoat(parent, { x, z, rotY = 0, s = 1, hullColor = '#f8fafc', accent = '#FF3B30' } = {}) {
+  const g = new THREE.Group();
+  const hullMat = new THREE.MeshStandardMaterial({ color: hullColor, roughness: 0.4, metalness: 0.05 });
+  const accentMat = new THREE.MeshStandardMaterial({ color: accent, roughness: 0.45 });
+  const darkMat = new THREE.MeshStandardMaterial({ color: '#0B0B12', roughness: 0.6 });
+  const hull = new THREE.Mesh(new THREE.CapsuleGeometry(0.44, 2.05, 5, 16), hullMat);
+  hull.rotation.x = Math.PI / 2;
+  hull.scale.set(1.0, 1.0, 0.56);
+  hull.position.y = 0.26;
+  hull.castShadow = true; g.add(hull);
+  // แถบสีแดงข้างลำเรือ + ดาดฟ้าด้านใน
+  const stripe = new THREE.Mesh(new THREE.CapsuleGeometry(0.455, 1.55, 4, 14), accentMat);
+  stripe.rotation.x = Math.PI / 2;
+  stripe.scale.set(1.0, 1.0, 0.2);
+  stripe.position.y = 0.4;
+  g.add(stripe);
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.07, 1.95), new THREE.MeshStandardMaterial({ color: '#fde68a', roughness: 0.75 }));
+  deck.position.y = 0.5; deck.castShadow = true; g.add(deck);
+  // กระจกหน้ารถ (เอียง) + กรอบดำ
+  const windshield = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.36, 0.07), new THREE.MeshStandardMaterial({ color: '#7dd3fc', roughness: 0.1, metalness: 0.3, transparent: true, opacity: 0.85 }));
+  windshield.position.set(0, 0.72, -0.42); windshield.rotation.x = -0.42; g.add(windshield);
+  const wsFrame = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.06, 0.06), darkMat);
+  wsFrame.position.set(0, 0.9, -0.49); g.add(wsFrame);
+  // ที่นั่งคนขับ 2 ตัว
+  for (const sx of [-0.2, 0.2]) {
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.18, 0.24), accentMat);
+    seat.position.set(sx, 0.62, 0.05); seat.castShadow = true; g.add(seat);
+    const back = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.34, 0.08), accentMat);
+    back.position.set(sx, 0.78, 0.2); back.rotation.x = -0.12; g.add(back);
+  }
+  // มอเตอร์ท้ายเรือ
+  const motor = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.5, 0.34), darkMat);
+  motor.position.set(0, 0.62, 1.5); motor.castShadow = true; g.add(motor);
+  const motorTop = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.16, 0.42), new THREE.MeshStandardMaterial({ color: accent, roughness: 0.5 }));
+  motorTop.position.set(0, 0.92, 1.48); g.add(motorTop);
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.5, 6), darkMat);
+  shaft.position.set(0, 0.22, 1.58); g.add(shaft);
+  // ขอบกันชนหน้าเรือ
+  const bumper = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.035, 6, 14, Math.PI), darkMat);
+  bumper.position.set(0, 0.34, -1.68); bumper.rotation.y = Math.PI / 2; bumper.rotation.z = -Math.PI / 2; g.add(bumper);
+  g.scale.setScalar(s);
+  g.position.set(x, 0.03, z);
+  g.rotation.order = 'YXZ';
+  g.rotation.y = rotY;
+  g.userData = { isBoat: true, baseY: 0.03, baseRotZ: 0, phase: 2.1 };
+  parent.add(g);
+  return g;
+}
+
+// ── เชือกผูกเรือ (เส้นโค้งหย่อนจากท่าเรือถึงเรือ) ──
+function addMooringRope(parent, a, b, sag = 0.16) {
+  const mid = new THREE.Vector3((a.x + b.x) / 2, (a.y + b.y) / 2 - sag, (a.z + b.z) / 2);
+  const curve = new THREE.QuadraticBezierCurve3(new THREE.Vector3(a.x, a.y, a.z), mid, new THREE.Vector3(b.x, b.y, b.z));
+  const rope = new THREE.Mesh(new THREE.TubeGeometry(curve, 12, 0.026, 5), new THREE.MeshStandardMaterial({ color: '#fef3c7', roughness: 0.8 }));
+  parent.add(rope);
+  return rope;
+}
+
+// ── โขดหินมน low-poly ขนาบท่าเรือ (icosahedron flatShading ก้อนละสี/สัดส่วนต่างกัน) ──
+function addSmoothRocks(parent, ...rocks) {
+  const mat = new THREE.MeshStandardMaterial({ color: '#94a3b8', roughness: 0.82, flatShading: true });
+  rocks.forEach(([x, z, s], i) => {
+    const geo = new THREE.IcosahedronGeometry(s, 1);
+    const rock = new THREE.Mesh(geo, mat.clone());
+    const tone = ['#94a3b8', '#7c8ba1', '#a8b3c4'][i % 3];
+    rock.material.color.set(tone);
+    rock.position.set(x, s * 0.42, z);
+    rock.scale.set(1.25, 0.72, 1.05);
+    rock.rotation.set(i * 0.9 + 0.3, i * 1.7, i * 0.5);
+    rock.castShadow = true; rock.receiveShadow = true;
+    parent.add(rock);
+  });
+}
+
 // อัปเดตแอนิเมชันสิ่งมีชีวิตใน lobby (เรียกทุกเฟรมจาก App)
 export function animateLobbyLife(root, t, dt) {
   if (!root) return;
   root.traverse((o) => {
     const u = o.userData;
     if (!u) return;
-    if (u.isPalm) {
+    if (u.isReadyGlow) {
+      o.material.opacity = (u.baseOpacity ?? 0.2) + Math.sin(t * 1.8 + (u.phase || 0)) * (u.opAmp ?? 0.05);
+    } else if (u.isPalm) {
       o.rotation.z = Math.sin(t * 0.85 + u.phase) * 0.04;
       o.rotation.x = Math.cos(t * 0.7 + u.phase * 1.3) * 0.025;
     } else if (u.isBuntingFlag) {
@@ -2250,10 +2477,13 @@ export function buildLobby(activeMode = MODES[0], initialSettings = null) {
   const poleL = addBuntingPole(g, -11.3, -3.6, 3.2);
   const poleR = addBuntingPole(g, 11.3, -3.6, 3.2);
 
-  // ── 6. ท่าเรือไม้กลางอ่าว · ป้าย START GAME (ย้ายไปตั้งคู่แท่น START ฝั่งขวา) · เรือพายผูกเสา · นกเกาะเสา · ป้ายธง ──
+  // ── 6. ท่าเรือไม้กลางอ่าว · เรือสปีดโบ๊ทเทียบท่าฝั่งขวา · เรือพายฝั่งซ้าย · นกเกาะเสา · ป้ายธง ──
   const pier = addPier(g, { x: 0, zRoot: -3.15, zLandingEnd: -5.75, zEnd: -13.2, w: 2.5, landingW: 3.8, y: 0.36 });
-  addWoodSign(g, { x: START_PAD.x, y: 0, z: -3.45, rotY: 0, w: 3.35, h: 1.16, title: 'START GAME', sub: 'โฮสต์ยืน 3 วิ = เริ่มเกม', color: '#FFD600' });
-  addMooredRowboat(g, { x: 2.4, z: -8.5, rotY: 0.16, hullColor: '#FF3B30', accent: '#ffffff', s: 1.05 });
+  addSpeedBoat(g, { x: 3.55, z: -8.25, rotY: -1.02, s: 1.16 });
+  addMooringRope(g, { x: 1.22, y: 0.5, z: -8.6 }, { x: 2.45, y: 0.62, z: -7.8 }, 0.22);
+  addMooringRope(g, { x: 1.22, y: 0.5, z: -6.9 }, { x: 2.5, y: 0.58, z: -7.1 }, 0.16);
+  addMooredRowboat(g, { x: -2.65, z: -8.75, rotY: 0.24, hullColor: '#FF3B30', accent: '#ffffff', s: 1.05 });
+  addMooringRope(g, { x: -1.22, y: 0.5, z: -8.3 }, { x: -2.2, y: 0.56, z: -8.5 }, 0.16);
   const wp = pier.userData.walkPosts || [];
   [wp[2], wp[5], wp[3]].filter(Boolean).forEach((p, i) => {
     addPerchedGull(g, { x: p.x, y: p.top + 0.02, z: p.z, rotY: i === 0 ? 0.7 : i === 1 ? -0.8 : 0.35, s: 1.05 });
@@ -2262,59 +2492,40 @@ export function buildLobby(activeMode = MODES[0], initialSettings = null) {
   addBunting(g, poleL.x, poleL.y - 0.08, poleL.z, -1.77, 2.0, -3.3, 0.5, 19);
   addBunting(g, poleR.x, poleR.y - 0.08, poleR.z, 1.77, 2.0, -3.3, 0.5, 19);
 
-  // ── 7. เรือหัวโทงเทียบชายฝั่งซ้าย + เซิร์ฟบอร์ดปักริมหัวหาด ──
-  addLongTailBoat(g, { x: -4.6, z: -7.3, rotY: -1.2, s: 0.92, baseY: 0.06 });
+  // ── 7. เรือหัวโทงเทียบฝั่งขวา + เซิร์ฟบอร์ดปักริมหัวหาด + โขดหินมนขนาบท่าเรือ ──
+  addLongTailBoat(g, { x: 8.35, z: -7.15, rotY: 1.16, s: 0.92, baseY: 0.06 });
   addSurfboard(g, -12.0, -0.9, 0.5, '#FF2D87', '#ffffff');
   addSurfboard(g, 12.0, -0.8, -0.5, '#00E5FF', '#FFD600');
+  addSmoothRocks(g, [-2.9, -4.45, 0.62], [-3.55, -4.95, 0.36], [-2.45, -5.05, 0.24]);
+  addSmoothRocks(g, [2.85, -4.4, 0.66], [3.55, -4.9, 0.38], [2.35, -5.05, 0.22]);
 
-  // ── 8. พื้นที่โซน READY / START GAME / CUSTOM + ไฟเรือง + ลูกศรนำทางโค้ง ──
-  const glowT = glowTexture();
-  const addGlow = (x, z, color, size, opacity = 0.5) => {
-    const m = new THREE.Mesh(
-      new THREE.PlaneGeometry(size, size),
-      new THREE.MeshBasicMaterial({ map: glowT, color, transparent: true, opacity, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })
-    );
-    m.rotation.x = -Math.PI / 2;
-    m.position.set(x, 0.04, z);
-    g.add(m); return m;
-  };
-  addGlow(START_PAD.x, START_PAD.z, '#FFD600', 8.4, 0.28);
-  addGlow(MODE_ZONE.x, MODE_ZONE.z, '#2D5BFF', 7.4, 0.26);
-  addGlow(SPAWN.x, SPAWN.z, '#FF3B30', 6.4, 0.1);
-
-  // READY: แผ่นใหญ่ริมซ้าย (rebuilt ตามโหมดผ่าน rebuildLobbyModePanels → team/boss แบ่งครึ่งบน-ล่างด้วยเส้นแนวนอน)
+  // ── 8. ลาน READY ฝั่งซ้าย: ลานไม้ + รั้วเชือก (สร้างครั้งเดียว) + พรม/ตาข่าย/ป้าย/ธง ตามโหมด ──
+  buildReadyDeck(g);
   rebuildReadyZone(g, activeMode);
 
-  // START GAME: วงกลมเหลืองทองฝั่งขวาบน ติดขอบอ่าว (ป้ายไม้ START GAME ตั้งอยู่ด้านหลัง pad)
-  addPad(g, { x: START_PAD.x, z: START_PAD.z, r: START_PAD.r, color: '#FFD600', icon: 'crown', dark: true,
-    title: 'START GAME', sub: 'เริ่มเกม' });
-  // CUSTOM: วงกลมน้ำเงินฝั่งขวาล่าง (ใต้ START ลงมา)
-  addPad(g, { x: MODE_ZONE.x, z: MODE_ZONE.z, r: MODE_ZONE.r, color: '#2D5BFF', icon: 'gear',
-    title: 'CUSTOM', sub: 'ตั้งค่าโหมด' });
-  // ลูกศรนำทาง 3 ดอก (มินิมอล): กลางทรายชี้ซ้าย→READY (เขียว) · ชี้ขวา→CUSTOM (ฟ้า) · CUSTOM→START (เหลือง)
-  addCurvedStepTrail(g, -2.3, 3.9, -4.45, 3.75, -0.28, '#00E0A4', 1, 1, 1.0);
-  addCurvedStepTrail(g, 2.3, 3.9, 4.55, 4.0, 0.28, '#00E5FF', 1, 1, 1.0);
-  addCurvedStepTrail(g, 8.15, 2.55, 8.15, 1.15, 0.22, '#FFD600', 0.95, 1, 1.12);
-
-  // ── 9. พร็อพชายหาดแบบมินิมอล (มุมซ้าย-ขวาล่างของจอ + ริวทราย/ริมน้ำ) ──
-  // กรอบฉากหน้าชายหาด (ใกล้กล้องด้านล่าง — เติมเต็มพื้นหน้าและให้มิติ depth): ซ้าย = ร่มชมพู + เก้าอี้ผ้าใบ
-  addUmbrella(g, -5.3, 11.5, '#FF2D87', 0.8);
-  addDeckChair(g, -4.4, 10.9, 0.55, '#FFD600');
-  // ขวา = ผ้าเช็ดตัว + ลูกบอล + ปู + ปราสาททราย + กระเป๋า
-  addBeachTowel(g, 5.4, 11.3, 0.2, '#FF3B30', '#FFFDF7');
-  addBeachBall(g, 4.0, 11.5);
-  addSandcastle(g, 6.1, 12.25, 0.85);
-  addCrab(g, 5.4, 10.7, '#FF3B30');
-  addBeachBag(g, 5.0, 12.0, 0.35, '#FFD600');
-  // หวี/ดาวทะเล/หอย กระจายเบา ๆ (กลางทราย + ริวน้ำ)
-  addStarfish(g, 1.2, 4.9, 0.28, '#FFD600', 0.4);
-  addStarfish(g, -2.9, 8.6, 0.32, '#FF7A00', 0.7);
-  addShell(g, 1.7, 7.7, '#FFB4C8', 0.5, 1.2);
-  addShell(g, -3.1, -2.2, '#FFE58A', 2.2, 1.15);
-  addStarfish(g, 3.2, -2.3, 0.3, '#FFD600', 0.4);
-  addStarfish(g, -11.0, -2.2, 0.32, '#FF7A00', 0.9);
-  addShell(g, 11.1, -2.2, '#FFB4C8', 0.6, 1.2);
-  addStarfish(g, 0.6, -7.2, 0.3, '#FF2D87', 1.4);
+  // ── 9. พร็อพชายหาดริมขอบซ้าย-ขวา (โซนกลางโล่งให้ผู้เล่นเดิน + ฉากหายใจ) ──
+  // ซ้าย: ร่ม + เก้าอี้ผ้าใบ + โต๊ะเครื่องดื่ม
+  addUmbrella(g, -11.1, 7.0, '#FF2D87', 0.88);
+  addDeckChair(g, -10.4, 7.7, 0.55, '#FFD600');
+  addDrinkTable(g, -11.2, 8.5, 0.2);
+  addStarfish(g, -10.15, 6.3, 0.3, '#FF7A00', 0.5);
+  // ขวา: ปาล์มเอน + ปราสาททราย + ผ้าเช็ดตัว + ลูกบอล + กระเป๋า + ปู
+  addDune(g, 11.55, 6.2, 1.25, 0.34, 1.05, '#fde68a');
+  addPalm(g, 11.45, 6.1, 1.22, -0.46, 0.05);
+  addBeachTowel(g, 10.75, 8.55, 0.18, '#FF3B30', '#FFFDF7');
+  addBeachBall(g, 9.85, 8.15);
+  addSandcastle(g, 11.15, 9.55, 0.82);
+  addBeachBag(g, 10.1, 9.35, 0.32, '#FFD600');
+  addCrab(g, 10.45, 7.65, '#FF3B30');
+  addShell(g, 9.55, 9.85, '#FFB4C8', 0.7, 1.2);
+  // กลางทราย (ระหว่างลาน READY กับจุดรวมพล) + ริวน้ำ
+  addStarfish(g, 1.2, 5.1, 0.3, '#FFD600', 0.4);
+  addStarfish(g, 3.1, 3.2, 0.27, '#FF7A00', 0.9);
+  addShell(g, 1.9, 7.6, '#FFB4C8', 0.5, 1.2);
+  addShell(g, -0.7, 8.9, '#FFE58A', 2.2, 1.1);
+  addStarfish(g, -10.9, -2.3, 0.3, '#FFD600', 0.9);
+  addShell(g, 11.0, -2.1, '#FFB4C8', 0.6, 1.2);
+  addStarfish(g, 0.6, -7.3, 0.3, '#FF2D87', 1.4);
 
   // ── 10. ชีวิตริมทะเล: นกนางนวลบินวน • ปลากระโดด • ว่าว • ประกายน้ำ ──
   addSeagull(g, { cx: 0, cz: -15, rx: 7.5, rz: 3.4, y: 6.2, speed: 0.46, phase: 0, size: 1.3 });
@@ -2408,8 +2619,8 @@ function rulesPosterTexture() {
   x.font = 'bold 54px ui-sans-serif, sans-serif';
   x.fillText('📝 วิธีเล่น', 410, 92);
   const lines = [
-    '1. เดินเข้าพื้นที่สีเขียวเพื่อพร้อม',
-    '2. โฮสต์ยืนจุดทอง 3 วินาทีเพื่อเริ่ม',
+    '1. เดินเข้าลานไม้ READY เพื่อพร้อม',
+    '2. โฮสต์กด START GAME ที่แผงขวา',
     '3. พิมพ์คำภาษาอังกฤษให้ตรงคำที่โชว์',
     '4. ครบคำ = คะแนน (คำยาวแต้มมาก)',
     '5. แข่ง 60 วินาที ใครคะแนนสูงสุดชนะ',
