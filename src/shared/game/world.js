@@ -242,7 +242,7 @@ export const LOBBY = { w: 24, d: 17 };
 // ผัง "อ่าวเสี้ยว + ลาน READY กลางหาด" v7 (START GAME / CUSTOM อยู่บนแผงขวา):
 // กลาง = ลานไม้ READY ผืนใหญ่ (team/boss แบ่งซ้าย-ขวาด้วยตาข่ายวอลเลย์บอลกลางลาน) · ด้านหลัง = ท่าเรือ + เรือสปีดโบ๊ท/เรือพาย · ซ้าย/ขวา = ทรายเล่น + พร็อพชายหาด
 // กลางล่าง = จุดรวมพล (spawn) · ด้านหลัง = ทะเล/เกาะ/ประภาคารติดขอบฟ้า
-export const READY_ZONE = { x: 0, z: 2.0, w: 11.4, d: 6.4 };     // x −5.7..5.7 · z −1.2..5.2 · team/boss: ซ้าย A (แดง) x<0 · ขวา B (น้ำเงิน) x>0
+export const READY_ZONE = { x: 0, z: 2.5, w: 13.4, d: 7.4 };     // x −6.7..6.7 · z −1.2..6.2 · team/boss: ซ้าย A (แดง) x<0 · ขวา B (น้ำเงิน) x>0
 export const READY_CHAMFER = 1.8;                                 // ตัดมุมแปดเหลี่ยม (Tropical Atoll: ลานไม้ขอบมนเข้ากับเกาะ)
 export const SPAWN = { x: 0, z: 11.15 };
 const LOBBY_Z_MIN = -6.9;
@@ -966,7 +966,7 @@ function buildReadyDeck(parent) {
   const hw = RZ.w / 2, hd = RZ.d / 2, c = READY_CHAMFER;
 
   // 0) เงาเข้มใต้ฐานลาน (contact shadow) ให้ลานดูตั้งอยู่บนทรายจริง
-  addContactShadow(g, RZ.x, RZ.z + 0.06, RZ.w + 4.6, RZ.d + 3.6, 0.42, 0.012);
+  addContactShadow(g, RZ.x, RZ.z + 0.06, RZ.w + 4.6, RZ.d + 3.6, 0.26, 0.012);
 
   // 1) ฐานขอบเตี้ยติดทราย (เงา/ขอบไม้เข้มรอบลาน)
   const baseMat = new THREE.MeshStandardMaterial({ color: '#6b4526', roughness: 0.9 });
@@ -1330,11 +1330,11 @@ function rebuildReadyZone(parent, mode) {
   const flagZ = RZ.z - hd - 0.82;
   if (!lay.split) {
     addGlow(RZ.x, RZ.z, lay.neon, RZ.w + 4.2, RZ.d + 3.0, 0.18);
-    addDeckPlate(RZ.x, RZ.z, 5.35, lay.neon);
-    addDeckLabel(RZ.x, RZ.z, 4.45, 'READY', lay.neon);
+    addDeckPlate(RZ.x, RZ.z, 6.3, lay.neon);
+    addDeckLabel(RZ.x, RZ.z, 5.3, 'READY', lay.neon);
     addNeon(fullNeonPts, true, lay.neon, 0);
-    addFlag(zone, { x: RZ.x - 2.85, z: flagZ, color: '#00E0A4' });
-    addFlag(zone, { x: RZ.x + 2.85, z: flagZ, color: '#00E0A4' });
+    addFlag(zone, { x: RZ.x - hw * 0.5, z: flagZ, color: '#00E0A4' });
+    addFlag(zone, { x: RZ.x + hw * 0.5, z: flagZ, color: '#00E0A4' });
   } else {
     const matW = RZ.w - 0.6, gap = 0.5;
     const halfW = (matW - gap) / 2;
@@ -1343,13 +1343,13 @@ function rebuildReadyZone(parent, mode) {
       const cx = RZ.x + dir * (gap / 2 + halfW / 2);
       const neonColor = h.neon || h.color;
       addGlow(cx, RZ.z, neonColor, halfW + 3.2, RZ.d + 2.8, 0.18);
-      addDeckPlate(cx, RZ.z, 4.45, neonColor);
-      addDeckLabel(cx, RZ.z, 3.5, h.title, neonColor);
+      addDeckPlate(cx, RZ.z, 5.3, neonColor);
+      addDeckLabel(cx, RZ.z, 4.3, h.title, neonColor);
       addNeon(halfNeonPts(dir), false, neonColor, dir * 0.7);
-      addFlag(zone, { x: RZ.x + dir * 2.85, z: flagZ, color: neonColor });
+      addFlag(zone, { x: RZ.x + dir * hw * 0.5, z: flagZ, color: neonColor });
       // ย้อมพื้นครึ่งฝั่งทีมจาง ๆ + ธงทีมประจำฝั่ง (แดงซ้าย / น้ำเงินขวา · บอสสลับสีตาม layout)
       addHalfWash(zone, RZ, dir, neonColor);
-      for (const dz of [-1.35, 1.35]) {
+      for (const dz of [-1.7, 1.7]) {
         addTeamBanner(zone, { x: RZ.x + dir * (hw + 0.9), z: RZ.z + dz, color: h.color || neonColor, letter: h.team, side: dir, rotY: -dir * 0.28 });
       }
     });
@@ -2956,7 +2956,7 @@ function addSteppingPlank(parent, x, z, rot = 0, w = 1.6, d = 0.44) {
     const nail = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.064, 7), woodDark);
     nail.position.set(sx * (w / 2 - 0.16), 0.034, sz); g.add(nail);
   }
-  addContactShadow(g, 0, 0.02, w + 0.55, d + 0.6, 0.3, 0.012);
+  addContactShadow(g, 0, 0.02, w + 0.55, d + 0.6, 0.2, 0.012);
   g.position.set(x, 0, z); g.rotation.y = rot;
   parent.add(g);
   return g;
@@ -3603,23 +3603,23 @@ export function buildLobby(activeMode = MODES[0], initialSettings = null) {
   addShell(g, 1.25, 8.7, '#f0c3c9', 0.8, 1.0);
 
   // 9.1.5 เงาสัมผัสใต้พร็อพ (ช่วยให้ทุกชิ้นดูตั้งอยู่บนทรายจริง + เสริมเงาจากดวงอาทิตย์)
-  addContactShadow(g, -8.9, 8.25, 5.4, 3.8, 0.34);     // Tiki Bar
-  addContactShadow(g, -10.85, 8.95, 2.2, 2.0, 0.3);    // ลังไม้
-  addContactShadow(g, -7.75, 9.35, 1.5, 1.2, 0.28);    // กล่องเย็น
-  addContactShadow(g, -11.6, 5.85, 2.8, 2.6, 0.26);    // ร่ม
-  addContactShadow(g, -10.55, 6.55, 1.5, 1.5, 0.28);   // เก้าอี้
-  addContactShadow(g, -12.15, 6.85, 1.5, 1.5, 0.28);
-  addContactShadow(g, -12.35, 5.6, 1.6, 1.6, 0.3);     // โต๊ะเครื่องดื่ม
-  addContactShadow(g, -12.75, 3.5, 2.4, 2.2, 0.34);    // ปาล์มซ้าย (สูง)
-  addContactShadow(g, -11.75, 4.05, 1.7, 1.6, 0.3);    // ปาล์มซ้าย (เตี้ย)
-  addContactShadow(g, 9.15, 8.35, 3.9, 2.3, 0.34);     // ร้านเซิร์ฟบอร์ด
-  addContactShadow(g, 12.85, 3.3, 2.4, 2.2, 0.34);     // ปาล์มขวา (สูง)
-  addContactShadow(g, 11.85, 3.85, 1.7, 1.6, 0.3);     // ปาล์มขวา (เตี้ย)
-  addContactShadow(g, 11.4, 7.65, 2.4, 2.2, 0.32);     // ปราสาททราย
-  addContactShadow(g, 10.65, 9.45, 1.2, 1.1, 0.28);    // ลูกบอล
-  addContactShadow(g, 10.25, 7.65, 1.3, 1.1, 0.28);    // กระเป๋า
-  addContactShadow(g, 8.85, -2.1, 3.2, 3.0, 0.34);     // ป้อมไลฟ์การ์ด
-  addContactShadow(g, 9.85, 3.85, 3.4, 1.8, 0.22);     // เปลญวน
+  addContactShadow(g, -8.9, 8.25, 5.4, 3.8, 0.22);     // Tiki Bar
+  addContactShadow(g, -10.85, 8.95, 2.2, 2.0, 0.2);    // ลังไม้
+  addContactShadow(g, -7.75, 9.35, 1.5, 1.2, 0.18);    // กล่องเย็น
+  addContactShadow(g, -11.6, 5.85, 2.8, 2.6, 0.17);    // ร่ม
+  addContactShadow(g, -10.55, 6.55, 1.5, 1.5, 0.18);   // เก้าอี้
+  addContactShadow(g, -12.15, 6.85, 1.5, 1.5, 0.18);
+  addContactShadow(g, -12.35, 5.6, 1.6, 1.6, 0.2);     // โต๊ะเครื่องดื่ม
+  addContactShadow(g, -12.75, 3.5, 2.4, 2.2, 0.22);    // ปาล์มซ้าย (สูง)
+  addContactShadow(g, -11.75, 4.05, 1.7, 1.6, 0.2);    // ปาล์มซ้าย (เตี้ย)
+  addContactShadow(g, 9.15, 8.35, 3.9, 2.3, 0.22);     // ร้านเซิร์ฟบอร์ด
+  addContactShadow(g, 12.85, 3.3, 2.4, 2.2, 0.22);     // ปาล์มขวา (สูง)
+  addContactShadow(g, 11.85, 3.85, 1.7, 1.6, 0.2);     // ปาล์มขวา (เตี้ย)
+  addContactShadow(g, 11.4, 7.65, 2.4, 2.2, 0.21);     // ปราสาททราย
+  addContactShadow(g, 10.65, 9.45, 1.2, 1.1, 0.18);    // ลูกบอล
+  addContactShadow(g, 10.25, 7.65, 1.3, 1.1, 0.18);    // กระเป๋า
+  addContactShadow(g, 8.85, -2.1, 3.2, 3.0, 0.22);     // ป้อมไลฟ์การ์ด
+  addContactShadow(g, 9.85, 3.85, 3.4, 1.8, 0.15);     // เปลญวน
 
   // 9.2 กลุ่มซ้าย (8–10 นาฬิกา): Tiki Bar + ลังไม้ + กล่องเย็น + ร่มชมพูพาสเทล/เก้าอี้ 2 ตัว/โต๊ะเครื่องดื่ม + ปาล์มคู่ด้านหลัง
   addTikiBar(g, -8.9, 8.25, 0.55);

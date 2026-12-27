@@ -33,14 +33,14 @@ const scene = new THREE.Scene();
   bgt.colorSpace = THREE.SRGBColorSpace;
   scene.background = bgt;
 }
-scene.fog = new THREE.Fog('#bfe9fb', 36, 130);
+scene.fog = new THREE.Fog('#cfeeff', 40, 145);
 
 const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('canvas'), antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.06;
+renderer.toneMappingExposure = 1.14;
 renderer.autoClear = false;   // Fight Boss แบ่งจอ 2 วิว: เคลียร์เองครั้งเดียวแล้วเรนเดอร์ 2 กล้อง
 
 const FRUST = 7;
@@ -76,7 +76,7 @@ const CAM_OFFSET_Y = 11.40, CAM_OFFSET_Z = 17.30;   // ก้ม 27.5° จา�
 const CAM = {
   target: new THREE.Vector3(0, 0, 0),
   offset: new THREE.Vector3(0, CAM_OFFSET_Y, CAM_OFFSET_Z),
-  zoom: 0.385,  // อ่าวเสี้ยว: ลาน READY ไม้ฝั่งซ้าย + ท่าเรือ/เรือสปีดโบ๊ทกลาง + ปาล์ม/พร็อพขวา + ทะเล/เกาะ/ประภาคารติดขอบฟ้า
+  zoom: 0.36,  // อ่าวเสี้ยว: ลาน READY ไม้ฝั่งซ้าย + ท่าเรือ/เรือสปีดโบ๊ทกลาง + ปาล์ม/พร็อพขวา + ทะเล/เกาะ/ประภาคารติดขอบฟ้า
 };
 renderer.domElement.addEventListener('wheel', (e) => {
   if (phase !== 'lobby') return;
@@ -223,12 +223,12 @@ function followPlayer(dt) {
   clampCamTarget();
 }
 
-const ambient = new THREE.AmbientLight('#ffe8c4', 0.3);
+const ambient = new THREE.AmbientLight('#fff6e6', 0.5);
 scene.add(ambient);
-const hemi = new THREE.HemisphereLight('#c4ebff', '#f2c778', 0.58);
+const hemi = new THREE.HemisphereLight('#dff4ff', '#ffe3a8', 0.8);
 scene.add(hemi);
 // แดดอุ่นเฉียงจากด้านบนขวา (ด้านหลังขวาเล็กน้อย) → เงาทอดเฉียงลงบนทรายให้เห็นชัด
-const sun = new THREE.DirectionalLight('#ffe2a0', 3.9);
+const sun = new THREE.DirectionalLight('#fff1cf', 3.0);
 sun.position.set(13, 16, -3.5);
 sun.castShadow = true;
 sun.shadow.mapSize.width = 2048;
@@ -243,10 +243,10 @@ sun.shadow.bias = -0.00045;
 sun.shadow.normalBias = 0.028;
 scene.add(sun);
 // ไฟ補充ด้านหน้า (โทนอุ่นนวล) ให้หน้าตัวละคร/ป้ายยังสว่าง ไม่มืดเพราะแดดอยู่ด้านหลัง
-const rim = new THREE.DirectionalLight('#9fdcff', 0.55);
+const rim = new THREE.DirectionalLight('#cfeeff', 0.7);
 rim.position.set(-8, 7, -7);
 scene.add(rim);
-const fill = new THREE.DirectionalLight('#ffeed2', 0.7);
+const fill = new THREE.DirectionalLight('#fff4de', 0.75);
 fill.position.set(2, 6, 14);
 scene.add(fill);
 
@@ -995,7 +995,7 @@ function syncLobbyMobileZoom(force = false) {
   if (!force && lastLobbyMobile === mob) return;
   lastLobbyMobile = mob;
   if (phase !== 'lobby') return;
-  CAM.zoom = mob ? 0.86 : 0.37;
+  CAM.zoom = mob ? 0.8 : 0.345;
   CAM.target.set(0, 0, mob ? 2.6 : 2.6);
   resetLobbyView();
 }
