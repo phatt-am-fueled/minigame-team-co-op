@@ -6,7 +6,7 @@ import { createRound } from '../minigame/registry.js';
 import { BOSS_TUNE } from '../minigame/boss/index.js';
 import {
   buildBooth, buildArena, buildLobby, PODS, BOSS_POS,
-  LOBBY, READY_ZONE, SPAWN, inReadyZone, readyLaneOf, readyLaneSpot, clampLobby, lobbySpawnSlot, animateLobbyLife,
+  LOBBY, READY_ZONE, SPAWN, inReadyZone, readyLaneOf, readyLaneSpot, clampLobby, lobbySpawnSlot, animateLobbyLife, setReadyZoneEnergy,
   rebuildLobbyModePanels, createResultPodium, layoutResultPodium,
 } from '../shared/game/world.js';
 import { ScreenManager, toast, confetti } from '../shared/ui/ui.js';
@@ -2781,7 +2781,12 @@ function animate() {
     perspCam.updateProjectionMatrix();
     perspCam.lookAt(lcamX, LOBBY_PIVOT_Y, CAM.target.z);
     // สิ่งมีชีวิตในฉาก: นกนางนวล ปลากระโดด ว่าว ต้นปาล์มไหว เรือโคลง
-    if (lobbyWorld) animateLobbyLife(lobbyWorld, t, dt);
+    if (lobbyWorld) {
+      let rc = 0;
+      for (const p of players) if (p.ready) rc++;
+      setReadyZoneEnergy(lobbyWorld, rc);
+      animateLobbyLife(lobbyWorld, t, dt);
+    }
     // คลื่นทะเล + เมฆลอย + ใบไม้ไหว (มีมิติ)
     if (lobbyWorld) {
       lobbyWorld.traverse((o) => {
