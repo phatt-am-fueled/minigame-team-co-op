@@ -340,30 +340,33 @@ export function lobbyHud({ players, room, me, myReady = false, teamMode = false,
 
   const panel = el('aside', 'lobby-panel');
 
-  // ── head: ROOM + me + quit ──
+  // ── 1) Top bar: ROOM + 🔊 + ? (วิธีบังคับ) + ✕ ──
   const head = el('div', 'lp-head');
   const code = el('div', 'room-code');
   code.append(el('span', 'rc-label', 'ROOM'), el('b', null, '#' + room));
   head.appendChild(code);
-  const name = el('div', 'me-name');
-  name.appendChild(emojiImg(me.emoji, { color: me.faceTint, size: 20 }));
-  name.appendChild(el('span', null, (me.name || 'You') + (me.host ? ' 👑' : '')));
-  head.appendChild(name);
+  head.appendChild(el('div', 'lp-head-sp'));
   const gear = el('button', 'gear-btn', '🔊');
   gear.type = 'button';
   gear.title = 'ตั้งค่าเสียง';
   head.appendChild(gear);
+  const help = el('button', 'help-btn', '?');
+  help.type = 'button';
+  help.title = 'วิธีบังคับ: เดิน / กระโดด / กล้อง';
+  help.setAttribute('aria-label', 'วิธีบังคับ');
+  head.appendChild(help);
   const quit = el('button', 'quit-btn', '✕');
   quit.type = 'button';
   quit.title = 'ออกจากห้อง';
   head.appendChild(quit);
   panel.appendChild(head);
   root._gear = gear;
+  root._help = help;
 
   // ── scroll body ──
   const scroll = el('div', 'lp-scroll');
 
-  // ── การ์ดโหมด (บนสุด): โฮสต์มีปุ่ม ⚙ CUSTOM / คนอื่นเห็นชิปสถานะล็อก ──
+  // ── 2) Hero card: โหมดหลัก + แท็กทั้งหมดในกล่องเดียว ──
   const modeCard = el('section', 'lp-card lp-modecard');
   const mcHead = el('div', 'lp-mc-head');
   const heroIco = el('div', 'lp-hero-ico', '🎮');
@@ -386,60 +389,48 @@ export function lobbyHud({ players, room, me, myReady = false, teamMode = false,
     mcHead.appendChild(lock);
     root._lockChip = lock;
   }
-  modeCard.append(mcHead);
+  const metaRow = el('div', 'lp-hero-meta');
+  modeCard.append(mcHead, metaRow);
   scroll.appendChild(modeCard);
 
-  // กติกา (เวลา/สรุปกติกา + คำอธิบายโหมด + ข้อกติกา รวมอยู่ในกรอบนี้)
-  const rulesCard = el('section', 'lp-card lp-rules-card');
-  const rulesHead = el('div', 'lp-card-head');
-  rulesHead.append(el('span', 'lp-sticker lp-sticker-yellow', 'กติกา'), el('span', 'lp-card-sub', 'RULES'));
-  const metaRow = el('div', 'lp-meta-row');
-  const descBox = el('div', 'lp-desc-box');
-  descBox.append(el('span', 'lp-desc-label', '💬 คำอธิบายโหมด'));
-  const descText = el('p', 'lp-desc-text', '');
-  descBox.appendChild(descText);
+  // ── 3) Tabbed info box: กติกา (ค่าเริ่มต้น) | วิธีเล่น ──
+  const infoCard = el('section', 'lp-card lp-info-card');
+  const tabBar = el('div', 'lp-info-tabs');
+  tabBar.setAttribute('role', 'tablist');
+  const tabRules = el('button', 'lp-info-tab sel', 'กติกา');
+  tabRules.type = 'button'; tabRules.setAttribute('role', 'tab'); tabRules.setAttribute('aria-selected', 'true');
+  const tabHow = el('button', 'lp-info-tab', 'วิธีเล่น');
+  tabHow.type = 'button'; tabHow.setAttribute('role', 'tab'); tabHow.setAttribute('aria-selected', 'false');
+  tabBar.append(tabRules, tabHow);
+  const rulesPane = el('div', 'lp-info-pane lp-info-rules');
   const rulesUl = el('ul', 'lp-rules');
-  rulesCard.append(rulesHead, metaRow, descBox, rulesUl);
-  scroll.appendChild(rulesCard);
-
-  // วิธีเล่น
-  const howCard = el('section', 'lp-card lp-how-card');
-  const howHead = el('div', 'lp-card-head');
-  howHead.append(el('span', 'lp-sticker lp-sticker-mint', 'วิธีเล่น'), el('span', 'lp-card-sub', 'HOW TO'));
+  rulesPane.appendChild(rulesUl);
+  const howPane = el('div', 'lp-info-pane lp-info-how');
+  howPane.hidden = true;
   const howOl = el('ol', 'lp-steps');
-  howCard.append(howHead, howOl);
-  scroll.appendChild(howCard);
-
-  // วิธีควบคุม (คอม + มือถือ)
-  const ctlCard = el('section', 'lp-card lp-ctl-card');
-  const ctlHead = el('div', 'lp-card-head');
-  ctlHead.append(el('span', 'lp-sticker lp-sticker-blue', 'ควบคุม'), el('span', 'lp-card-sub', 'CONTROLS'));
-  ctlCard.appendChild(ctlHead);
-  const ctlGrid = el('div', 'lp-ctl-grid');
-  const ctlRow = (tag, items) => {
-    const row = el('div', 'ctl-row');
-    row.appendChild(el('span', 'ctl-dev', tag));
-    for (const [keys, act] of items) {
-      const it = el('span', 'ctl-item');
-      for (const k of keys) it.appendChild(el('kbd', 'ctl-k', k));
-      it.appendChild(el('span', 'ctl-act', act));
-      row.appendChild(it);
-    }
-    ctlGrid.appendChild(row);
+  howPane.appendChild(howOl);
+  infoCard.append(tabBar, rulesPane, howPane);
+  scroll.appendChild(infoCard);
+  const setInfoTab = (tab) => {
+    const isHow = tab === 'how';
+    tabRules.classList.toggle('sel', !isHow);
+    tabHow.classList.toggle('sel', isHow);
+    tabRules.setAttribute('aria-selected', String(!isHow));
+    tabHow.setAttribute('aria-selected', String(isHow));
+    rulesPane.hidden = isHow;
+    howPane.hidden = !isHow;
+    root._infoTab = isHow ? 'how' : 'rules';
   };
-  ctlRow('💻', [
-    [['W', 'A', 'S', 'D'], 'เดิน'], [['Space'], 'กระโดด'], [['ลากเมาส์'], 'เลื่อนกล้อง'], [['Q', 'E'], 'หมุนตัว'],
-  ]);
-  ctlRow('📱', [
-    [['🕹️ จอยซ้าย'], 'เดิน'], [['⤒'], 'กระโดด'], [['👆 ลากจอ'], 'เลื่อนกล้อง'],
-  ]);
-  ctlCard.appendChild(ctlGrid);
-  scroll.appendChild(ctlCard);
+  tabRules.addEventListener('click', () => setInfoTab('rules'));
+  tabHow.addEventListener('click', () => setInfoTab('how'));
+  root._infoTab = 'rules';
 
-  // ผู้เล่น
+  // ── 4) Players box (กล่องรายชื่อผู้เล่น — ขยายได้เต็มที่) ──
   const team = el('section', 'lp-card team-list');
-  team.appendChild(el('div', 'team-title', 'ผู้เล่น'));
-  team.appendChild(el('div', 'team-rows'));
+  const teamTitle = el('div', 'team-title');
+  teamTitle.append(el('span', 'tt-main', 'ผู้เล่น'), el('span', 'tt-ready', 'พร้อม 0/0'));
+  const rowsWrap = el('div', 'team-rows');
+  team.append(teamTitle, rowsWrap);
   root._teamList = team;
   root._teamMode = teamMode;
   root._bossMode = bossMode;
@@ -448,29 +439,31 @@ export function lobbyHud({ players, room, me, myReady = false, teamMode = false,
 
   panel.appendChild(scroll);
 
-  // ── แถวล่าง: สถานะ + ปุ่ม START GAME (โฮสต์) / ป้ายรอหัวห้อง (ผู้เล่นคนอื่น) ──
+  // ── 5) Bottom bar: ปุ่ม START GAME (ข้อความสถานะอยู่ในปุ่ม) / ป้ายรอหัวห้อง ──
   const foot = el('div', 'lp-action');
-  root._status = el('div', 'lp-status', '');
   if (me.host) {
     const btn = el('button', 'start-btn', '');
     btn.type = 'button';
-    btn.appendChild(el('span', 'sb-play', '▶'));
-    btn.appendChild(el('span', 'sb-label', 'START GAME'));
+    const sbPlay = el('span', 'sb-play', '▶');
+    const sbLabel = el('span', 'sb-label', 'START GAME');
     const cnt = el('span', 'sb-count', 'พร้อม 0/' + Math.max(1, players.length));
-    btn.appendChild(cnt);
+    btn.append(sbPlay, sbLabel, cnt);
     root._startBtn = btn;
+    root._startLabel = sbLabel;
     root._startCount = cnt;
-    foot.append(root._status, btn);
+    foot.appendChild(btn);
   } else {
-    const pill = el('div', 'lp-wait-pill', '⏳ รอหัวห้องกด START GAME');
+    const pill = el('div', 'lp-wait-pill', '');
+    pill.appendChild(el('span', 'wp-line', '⏳ รอหัวห้องกด START GAME'));
     root._waitPill = pill;
-    foot.append(root._status, pill);
+    foot.appendChild(pill);
   }
   panel.appendChild(foot);
 
   root.appendChild(panel);
   root._quit = quit;
-  root._modeInfo = { heroIco, heroName, subBadge, metaRow, descText, rulesUl, howOl, sig: '' };
+  root._setInfoTab = setInfoTab;
+  root._modeInfo = { heroIco, heroName, subBadge, metaRow, rulesUl, howOl, sig: '' };
   if (mode) refreshLobbyModeInfo(root, mode, settings);
   refreshLobbyHud(root, { me, players, myReady, teamMode, bossMode, mode, settings, hostEditing, startPending, unsupported, teamInvalid });
   return root;
@@ -504,7 +497,7 @@ function appendTeamRows(team, players, teamMode = false, bossMode = false) {
   if (title) {
     title.replaceChildren(
       el('span', 'tt-main', 'ผู้เล่น ' + shown + '/12'),
-      el('span', 'tt-ready', 'พร้อม ' + readyCnt)
+      el('span', 'tt-ready', 'พร้อม ' + readyCnt + '/' + players.length)
     );
     if (rowsWrap) rowsWrap.append(...rows);
     else title.after(...rows);
@@ -547,13 +540,13 @@ export function refreshLobbyModeInfo(hud, mode, settings) {
     mi.subBadge.hidden = isBoss;
     mi.subBadge.classList.toggle('is-boss', isBoss);
   }
-  if (mi.descText) mi.descText.textContent = mode.desc || '';
   if (mi.metaRow) {
     mi.metaRow.replaceChildren();
     meta.split('·').map((s) => s.trim()).filter(Boolean).forEach((part, i) => {
       mi.metaRow.appendChild(el('span', 'lp-chip' + (i === 0 ? ' lp-chip-hot' : ''), part));
     });
   }
+  if (hud._modeCardTitle !== undefined) hud._modeCardTitle = mode.desc || '';
   mi.rulesUl.replaceChildren();
   for (const r of (mode.rules || []).slice(0, 6)) {
     const li = el('li');
@@ -586,41 +579,31 @@ export function refreshLobbyHud(hud, { me, players, myReady = false, teamMode = 
     hud._lockChip.classList.toggle('editing', !!hostEditing);
   }
 
-  // แถวล่าง: ปุ่ม START GAME (โฮสต์) หรือป้ายรอหัวห้อง (ผู้เล่นคนอื่น)
-  let msg = '', cls = '';
+  // แถวล่าง: ข้อความสถานะอยู่ในตัวปุ่ม START GAME เลย (ไม่มีการ์ดสถานะแยก) / ป้ายรอหัวห้อง
   if (me.host) {
     const canStart = !!(myReady && !startPending && !unsupported && !teamInvalid);
+    let label = 'START GAME', mode = '';
+    if (startPending) { label = '🚀 กำลังเริ่มเกม…'; mode = 'warn'; }
+    else if (unsupported) { label = 'ออนไลน์: เล่นได้เฉพาะโหมดปกติ'; mode = 'warn'; }
+    else if (teamInvalid) { label = 'ต้องมีผู้เล่น 2+ คน ครบ 2 ทีม'; mode = 'warn'; }
+    else if (!myReady) { label = 'เดินเข้าโซน READY เพื่อเริ่ม'; mode = 'hint'; }
     if (hud._startBtn) {
       if (hud._startBtn.disabled === canStart) hud._startBtn.disabled = !canStart;
       hud._startBtn.classList.toggle('armed', canStart);
+      hud._startBtn.classList.toggle('is-hint', mode === 'hint');
+      hud._startBtn.classList.toggle('is-warn', mode === 'warn');
+      hud._startBtn.title = mode === 'hint' ? 'เดินเข้าโซน READY บนลานไม้ก่อน จึงจะกดเริ่มเกมได้' : '';
     }
+    if (hud._startLabel && hud._startLabel.textContent !== label) hud._startLabel.textContent = label;
     if (hud._startCount) {
       const txt = 'พร้อม ' + readyCount + '/' + total;
       if (hud._startCount.textContent !== txt) hud._startCount.textContent = txt;
     }
-    if (startPending) { msg = '🚀 กำลังเริ่มเกม… เตรียมตัวให้พร้อม!'; cls = 'ok'; }
-    else if (unsupported) { msg = '⚠️ ออนไลน์หลายคน: ตอนนี้เริ่มได้เฉพาะโหมด "พิมพ์เร็ว · ปกติ"'; cls = 'warn'; }
-    else if (teamInvalid) { msg = '🤝 โหมด Team Fight ต้องมีผู้เล่นพร้อมอย่างน้อย 2 คน และครบทั้ง 2 ทีม (แดง–น้ำเงิน) ก่อนเริ่ม'; cls = 'warn'; }
-    else if (!myReady) { msg = '👣 เดินเข้าโซน READY บนลานไม้ก่อน จึงจะกดเริ่มเกมได้'; cls = ''; }
-    else { msg = '✓ พร้อมแล้ว! กด START GAME ได้เลย — ทุกคนจะเห็นหน้าจอโหลด 4 วิ'; cls = 'ok'; }
-  } else if (hostEditing) {
-    msg = '👑 หัวห้องกำลังตั้งค่าโหมด… รอสักครู่';
-  } else if (myReady) {
-    msg = '✓ พร้อมแล้ว (' + readyCount + '/' + total + ') — รอหัวห้องกดเริ่มเกม…'; cls = 'ok';
-  } else {
-    msg = 'เดินเข้าโซน READY ฝั่งซ้ายของหาดเพื่อเตรียมพร้อม แล้วรอหัวห้องเริ่มเกม';
-  }
-  if (hud._status) {
-    const key = msg + '|' + cls;
-    if (hud._status.dataset.key !== key) {
-      hud._status.dataset.key = key;
-      hud._status.textContent = msg;
-      hud._status.className = 'lp-status' + (cls ? ' ' + cls : '');
-    }
   }
   if (hud._waitPill) {
-    const pillTxt = hostEditing ? '⚙️ หัวห้องกำลังตั้งค่าโหมด…' : (myReady ? '✅ พร้อมแล้ว — รอเริ่มเกม' : '⏳ รอหัวห้องกด START GAME');
-    if (hud._waitPill.textContent !== pillTxt) hud._waitPill.textContent = pillTxt;
+    const pillTxt = hostEditing ? '⚙️ หัวห้องกำลังตั้งค่าโหมด…' : (myReady ? '✅ พร้อมแล้ว — รอหัวห้องเริ่มเกม' : '⏳ รอหัวห้องกด START GAME');
+    const line = hud._waitPill.querySelector('.wp-line') || hud._waitPill;
+    if (line.textContent !== pillTxt) line.textContent = pillTxt;
     hud._waitPill.classList.toggle('is-ready', !!(myReady && !hostEditing));
     hud._waitPill.classList.toggle('is-editing', !!(hostEditing && !myReady));
   }

@@ -865,6 +865,7 @@ function onBackPressed() {
   if (lobbyStart || boothAnim) return;   // กำลังนับถอยหลัง/กำลังเปลี่ยนฉาก — ปิดไม่ได้
   if (phase === 'customize') return;   // ใช้ปุ่ม ✓ ตกลงในหน้าต่างแต่งตัวแทน
   if (document.getElementById('audio-panel')) { hideAudioPanel(); return; }
+  if (document.getElementById('controls-modal')) { closeControlsModal(); return; }
   if (document.getElementById('mode-panel')) { hideModePanel(); return; }
   if (phase === 'join') { renderHome(); return; }
   if (phase === 'customize' && lastScreenBefore === 'join') { renderJoin(); return; }
@@ -1388,6 +1389,7 @@ function drawLobbyHud() {
   const hud = sm.root.firstChild;
   if (hud && hud._quit) hud._quit.addEventListener('click', () => beginHomeTransition(() => renderHome()));
   if (hud && hud._gear) hud._gear.addEventListener('click', () => { hideModePanel(); showAudioPanel(); });
+  if (hud && hud._help) hud._help.addEventListener('click', () => toggleControlsModal());
   if (hud && hud._customBtn) hud._customBtn.addEventListener('click', toggleModePanel);
   if (hud && hud._startBtn) hud._startBtn.addEventListener('click', () => requestStart());
   rebuildLobbyModePanels(lobbyWorld, modeDef(), settings);
@@ -1965,6 +1967,55 @@ function setHostEditing(on) {
   if (want === netEditingSent) return;
   netEditingSent = want;
   if (net && net.live) net.send({ t: 'editing', on: want });
+}
+
+// ── ปุ่ม ? : ป๊อปอัปวิธีบังคับ (เดิน/กระโดด/กล้อง) — ซ่อนไว้ในปุ่มช่วยเหลือ ไม่เปลืองที่แผง ──
+const CTRL_MODAL_ROWS = [
+  { ico: '💻', name: 'คอม', items: [[['W', 'A', 'S', 'D'], 'เดิน'], [['Space'], 'กระโดด'], [['ลากเมาส์'], 'เลื่อนกล้อง'], [['Q', 'E'], 'หมุนตัว'], [['M'], 'เสียง']] },
+  { ico: '📱', name: 'มือถือ', items: [[['🕹️ จอยซ้าย'], 'เดิน'], [['⤒'], 'กระโดด'], [['👆 ลากจอ'], 'เลื่อนกล้อง']] },
+];
+function renderControlsModal() {
+  let div = document.getElementById('controls-modal');
+  if (!div) {
+    div = document.createElement('div');
+    div.id = 'controls-modal';
+    div.className = 'controls-modal';
+    div.innerHTML = '<div class="cm-backdrop"></div><div class="cm-card" role="dialog" aria-label="วิธีบังคับ">'
+      + '<div class="cm-head"><span class="cm-ico">?</span><span class="cm-title">วิธีบังคับ</span><button type="button" class="cm-close" aria-label="ปิด">✕</button></div>'
+      + '<div class="cm-grid"></div>'
+      + '<div class="cm-tip">👣 เดินเข้าโซน <b>READY</b> บนลานไม้  = พร้อมเล่น</div>'
+      + '</div>';
+    document.body.appendChild(div);
+    div.addEventListener('click', (e) => { if (e.target === div || e.target.closest('.cm-backdrop') || e.target.closest('.cm-close')) closeControlsModal(); });
+  }
+  const grid = div.querySelector('.cm-grid');
+  grid.replaceChildren();
+  for (const { ico, name, items } of CTRL_MODAL_ROWS) {
+    const row = document.createElement('div');
+    row.className = 'ctl-row';
+    const dev = document.createElement('span'); dev.className = 'ctl-dev'; dev.textContent = ico + ' ' + name; row.appendChild(dev);
+    for (const [keys, act] of items) {
+      const it = document.createElement('span'); it.className = 'ctl-item';
+      for (const k of keys) { const kb = document.createElement('kbd'); kb.className = 'ctl-k'; kb.textContent = k; it.appendChild(kb); }
+      const a = document.createElement('span'); a.className = 'ctl-act'; a.textContent = act; it.appendChild(a);
+      row.appendChild(it);
+    }
+    grid.appendChild(row);
+  }
+  return div;
+}
+function showControlsModal() {
+  hideModePanel();
+  hideAudioPanel();
+  renderControlsModal().classList.add('on');
+}
+function closeControlsModal() {
+  const div = document.getElementById('controls-modal');
+  if (div) div.remove();
+}
+function toggleControlsModal() {
+  if (document.getElementById('controls-modal')) { closeControlsModal(); return; }
+  showControlsModal();
 }
 
 function toggleModePanel() {
@@ -3041,6 +3092,7 @@ function scoreCards() {
 function quietToHome() {
   hideAudioPanel();
   hideModePanel();
+  closeControlsModal();
   cancelLobbyStart();
 }
 
@@ -3318,6 +3370,8 @@ window.__gameDebug = {
   get startState() { return lobbyStartState(); },
   setReady: (v) => { const mp = players[0]; if (!mp) return; mp.ready = !!v; me.ready = !!v; drawLobbyHud(); },
   toggleModePanel: () => toggleModePanel(),
+  redrawLobby: () => { drawLobbyHud(); return true; },
+  setInfoTab: (t) => { const h = sm.root.firstChild; if (h && h._setInfoTab) h._setInfoTab(t); },
   finish: () => {
     if (!round) return;
     if (round.kind === 'boss') { if (round.state === 'playing') round.finish('win'); return; }

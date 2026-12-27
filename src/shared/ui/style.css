@@ -1780,3 +1780,89 @@ body.intro-home .lobby-hud * { pointer-events: none; }   /* กด START ไม�
 .lobby-pad .jump-btn b { font-size: 28px; line-height: 1; margin-top: 2px; }
 .lobby-pad .jump-btn span { font-size: 9.5px; line-height: 1.1; letter-spacing: -0.2px; white-space: nowrap; }
 .lobby-pad .jump-btn:active { transform: translateY(3px); box-shadow: 0 2px 0 #0B0B12; }
+
+
+/* ═══ Lobby panel v2 — 2 โซนหลัก: การ์ดโหมด+แท็บข้อมูล / กล่องรายชื่อผู้เล่น ═══ */
+.lp-head-sp { flex: 1 1 auto; }
+.help-btn {
+  flex: 0 0 auto; width: 30px; height: 30px;
+  display: grid; place-items: center;
+  background: var(--yellow, #FFD600); color: #0B0B12;
+  border: 2px solid #0B0B12; border-radius: 10px;
+  box-shadow: 2px 2px 0 #0B0B12;
+  font-family: inherit; font-size: 17px; font-weight: 900; line-height: 1; cursor: pointer;
+  margin-right: 4px; transition: transform .1s ease, background .12s ease;
+}
+.help-btn:hover { transform: scale(1.1); background: #FFE23D; }
+.help-btn:active { transform: scale(.95); }
+
+/* แท็กความโหมดอยู่บนการ์ดสีดำ (hero) */
+.lp-modecard .lp-hero-meta { margin-top: 10px; gap: 6px; }
+.lp-modecard .lp-hero-meta .lp-chip { background: #fff; color: #0B0B12; border-color: #0B0B12; box-shadow: 2px 2px 0 rgba(0, 0, 0, .45); }
+.lp-modecard .lp-hero-meta .lp-chip-hot { background: var(--pm-accent); color: var(--pm-accent-ink); }
+
+/* กล่องข้อมูลแบบแท็บ (กติกา | วิธีเล่น) */
+.lp-info-tabs { display: flex; gap: 6px; margin-bottom: 9px; }
+.lp-info-tab {
+  flex: 1 1 0; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  padding: 8px 10px; font-family: inherit; font-size: 13.5px; font-weight: 900; line-height: 1.1;
+  color: #0B0B12; background: #fff;
+  border: 2.5px solid #0B0B12; border-radius: 11px; box-shadow: 2px 2px 0 #0B0B12;
+  cursor: pointer; transition: transform .1s ease, background .12s ease, box-shadow .1s ease;
+}
+.lp-info-tab:hover { background: #f1f5f9; }
+.lp-info-tab.sel { background: var(--yellow); transform: translate(1px, 1px); box-shadow: 0 0 0 #0B0B12; }
+.lp-info-pane[hidden] { display: none !important; }
+.lp-info-card { padding-bottom: 12px; }
+
+/* กล่องรายชื่อผู้เล่นขยายกินพื้นที่ที่เหลือ (12 คน = 6 แถว x 2 คอลัมน์) */
+.lp-scroll { gap: 12px; }
+.team-list { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.team-rows { flex: 1 1 auto; max-height: none; align-content: start; }
+
+/* ปุ่ม START: ข้อความสถานะอยู่ในปุ่ม (โหมด hint/warn ตัวอักษรเล็กลง) */
+.lp-action { padding: 11px 16px 14px; }
+.start-btn.is-hint, .start-btn.is-warn {
+  font-size: clamp(15px, 1.35vw, 20px); letter-spacing: 0; padding: 16px 14px; gap: 8px;
+}
+.start-btn.is-hint .sb-play, .start-btn.is-warn .sb-play { display: none; }
+.start-btn .sb-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+
+/* ป๊อปอัปวิธีบังคับ (ปุ่ม ?) */
+.controls-modal { position: fixed; inset: 0; z-index: 130; display: flex; align-items: center; justify-content: center; padding: 16px; }
+.controls-modal .cm-backdrop { position: absolute; inset: 0; background: rgba(11, 11, 18, .55); backdrop-filter: blur(3px); }
+.controls-modal .cm-card {
+  position: relative; z-index: 1; width: min(440px, calc(100vw - 28px));
+  background: #FFFDF7; color: #0B0B12;
+  border: 3px solid #0B0B12; border-radius: 18px; box-shadow: 6px 6px 0 #0B0B12;
+  padding: 14px 16px 16px; font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+.cm-head { display: flex; align-items: center; gap: 8px; margin-bottom: 11px; }
+.cm-ico {
+  width: 30px; height: 30px; display: grid; place-items: center;
+  background: #FFD600; border: 2.5px solid #0B0B12; border-radius: 9px;
+  font-weight: 900; font-size: 17px; box-shadow: 2px 2px 0 #0B0B12;
+}
+.cm-title { flex: 1 1 auto; font-size: 17px; font-weight: 900; text-align: left; }
+.cm-close {
+  width: 34px; height: 34px; display: grid; place-items: center;
+  background: #fff; color: #0B0B12; border: 2.5px solid #0B0B12; border-radius: 10px;
+  font-family: inherit; font-weight: 900; font-size: 15px; cursor: pointer; box-shadow: 2px 2px 0 #0B0B12;
+}
+.cm-close:hover { background: #FF3B30; color: #fff; }
+.cm-grid { display: flex; flex-direction: column; gap: 8px; }
+.cm-grid .ctl-row { gap: 5px 6px; }
+.cm-grid .ctl-item { box-shadow: 1.5px 1.5px 0 rgba(11,11,18,.28); }
+.cm-tip { margin-top: 12px; font-size: 12px; font-weight: 700; color: #475569; text-align: left; }
+
+@media (max-width: 820px) and (orientation: portrait) {
+  .help-btn { width: 34px; height: 34px; font-size: 15px; border-width: 2.5px; box-shadow: 2px 2px 0 var(--yellow); margin-right: 0; }
+  .lp-info-tab { padding: 7px 8px; font-size: 12px; border-width: 2px; box-shadow: 1.5px 1.5px 0 #0B0B12; }
+  .lp-info-tabs { margin-bottom: 7px; gap: 5px; }
+  .lp-modecard .lp-hero-meta { margin-top: 7px; }
+  .team-rows { max-height: none; }
+  .lp-action { padding: 8px 10px calc(10px + env(safe-area-inset-bottom, 0px)); }
+  .start-btn.is-hint, .start-btn.is-warn { font-size: 13.5px; padding: 13px 10px; gap: 6px; }
+  .start-btn.is-hint .sb-count, .start-btn.is-warn .sb-count { font-size: 10px; padding: 3px 7px; }
+  .controls-modal { padding: 12px; }
+}
