@@ -414,8 +414,19 @@ export const audio = {
 
   set sfxOn(v) { _sfxOn = !!v; applySettings(); saveSettings(); },
   set musicOn(v) { _musicOn = !!v; applySettings(); saveSettings(); if (!v) stopBGM(); else resumeBGM(); },
-  set sfxVol(v) { _sfxVol = Math.min(1, Math.max(0, Number(v))); applySettings(); saveSettings(); },
-  set musicVol(v) { _musicVol = Math.min(1, Math.max(0, Number(v))); applySettings(); saveSettings(); },
+  set sfxVol(v) {
+    _sfxVol = Math.min(1, Math.max(0, Number(v)));
+    if (_sfxVol <= 0 && _sfxOn) _sfxOn = false;      // ลากถึง 0 = ปิดสวิตช์
+    else if (_sfxVol > 0 && !_sfxOn) _sfxOn = true;  // ลากกลับขึ้น = เปิดสวิตช์คืน
+    applySettings(); saveSettings();
+  },
+  set musicVol(v) {
+    _musicVol = Math.min(1, Math.max(0, Number(v)));
+    if (_musicVol <= 0 && _musicOn) { _musicOn = false; stopBGM(); }
+    else if (_musicVol > 0 && !_musicOn) { _musicOn = true; }
+    applySettings(); saveSettings();
+    if (_musicOn) resumeBGM();     // เปิดสไลเดอร์เพลงกลับขึ้นมา → เล่นต่อทันที
+  },
 
   play(id) { playBGM(id); },
   stop() { stopBGM(); },

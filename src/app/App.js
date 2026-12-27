@@ -2150,58 +2150,92 @@ function showModePanel(show) {
 }
 
 // ── แผงตั้งค่าเสียง ──
+const AP_IC = {
+  vol: '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/></svg>',
+  sfx: '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M4 9v6h4l5 5V4L7 9H4z"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12"/></svg>',
+  music: '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z"/></svg>',
+  info: '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M11 7h2v2h-2V7zm0 4h2v6h-2v-6zm1-9a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 18a8 8 0 1 1 0-16 8 8 0 0 1 0 16z"/></svg>',
+};
+function apRowHtml({ act, ico, name, sub, on, vol }) {
+  const pct = Math.round(vol * 100);
+  return '<div class="ap-sec">'
+    + '<div class="ap-row">'
+    + '<span class="ap-ico ap-ico-' + act + '">' + ico + '</span>'
+    + '<div class="ap-info"><div class="ap-name">' + name + '</div><div class="ap-sub">' + sub + '</div></div>'
+    + '<button type="button" class="ap-switch' + (on ? ' on' : '') + '" data-act="' + act + 'Toggle" role="switch" aria-checked="' + (on ? 'true' : 'false') + '" aria-label="' + name + '"><i></i></button>'
+    + '</div>'
+    + '<div class="ap-slider-row">'
+    + '<input type="range" class="ap-slider" min="0" max="100" step="1" value="' + pct + '" data-act="' + act + 'Vol" style="--p:' + pct + '">'
+    + '<span class="ap-val" data-val="' + act + '">' + pct + '%</span>'
+    + '</div>'
+    + '</div>';
+}
 function renderAudioPanel() {
   const div = document.getElementById('audio-panel');
   if (!div) return;
-  let html = '<div class="ap-head">🔊 ตั้งค่าเสียง</div>';
-
-  // SFX toggle
-  html += '<div class="ap-row"><span class="ap-label">🎵 เสียงเอฟเฟกต์</span>';
-  html += '<button type="button" class="ap-toggle' + (audio.sfxOn ? ' on' : '') + '" data-act="sfxToggle">' + (audio.sfxOn ? 'เปิด' : 'ปิด') + '</button></div>';
-
-  // SFX volume slider
-  html += '<div class="ap-row"><span class="ap-label">🔈 ระดับ SFX</span>';
-  html += '<input type="range" class="ap-slider" min="0" max="100" value="' + Math.round(audio.sfxVol * 100) + '" data-act="sfxVol"></div>';
-
-  // Music toggle
-  html += '<div class="ap-row"><span class="ap-label">🎼 เพลงพื้นหลัง</span>';
-  html += '<button type="button" class="ap-toggle' + (audio.musicOn ? ' on' : '') + '" data-act="musicToggle">' + (audio.musicOn ? 'เปิด' : 'ปิด') + '</button></div>';
-
-  // Music volume slider
-  html += '<div class="ap-row"><span class="ap-label">🔉 ระดับเพลง</span>';
-  html += '<input type="range" class="ap-slider" min="0" max="100" value="' + Math.round(audio.musicVol * 100) + '" data-act="musicVol"></div>';
-
-  html += '<div class="ap-note">🔇 ปิดเสียงทั้งหมด = ปิดทั้ง SFX และเพลง (หรือกด \`M\` ในล็อบบี้)</div>';
-  html += '<button type="button" class="mp-close" data-act="close">ปิด</button>';
-  div.innerHTML = html;
-
-  // live update slider labels
+  div.innerHTML = '<div class="ap-backdrop" data-act="close"></div>'
+    + '<div class="ap-card" role="dialog" aria-label="ตั้งค่าเสียง">'
+    + '<div class="ap-head">'
+    + '<span class="ap-head-ico">' + AP_IC.vol + '</span>'
+    + '<div class="ap-head-txt"><b>ตั้งค่าเสียง</b><span>เสียงประกอบเกม</span></div>'
+    + '<button type="button" class="ap-close" data-act="close" aria-label="ปิด">✕</button>'
+    + '</div>'
+    + apRowHtml({ act: 'sfx', ico: AP_IC.sfx, name: 'เสียงเอฟเฟกต์', sub: 'คลิก · ถูก/ผิด · นับถอยหลัง · ชนะ', on: audio.sfxOn, vol: audio.sfxVol })
+    + apRowHtml({ act: 'music', ico: AP_IC.music, name: 'เพลงพื้นหลัง', sub: 'หน้าแรก · ล็อบบี้ · ระหว่างเล่น', on: audio.musicOn, vol: audio.musicVol })
+    + '<div class="ap-note"><span class="ap-note-ico">' + AP_IC.info + '</span><span>ปิดทั้งสองสวิตช์ = งดเสียงทั้งหมด<br>ในล็อบบี้กดปุ่ม <kbd>M</kbd> เพื่อปิด/เปิดเร็ว ๆ</span></div>'
+    + '</div>';
   const sliders = div.querySelectorAll('.ap-slider');
-  sliders.forEach(s => {
-    const update = () => {
+  sliders.forEach((s) => {
+    const which = s.dataset.act;   // sfxVol | musicVol
+    s.addEventListener('input', () => {
       const val = Number(s.value);
-      if (s.dataset.act === 'sfxVol') audio.sfxVol = val / 100;
-      else audio.musicVol = val / 100;
-      // Auto-toggle: on when vol > 0, off at 0
-      if (val === 0) {
-        if (s.dataset.act === 'sfxVol') audio.sfxOn = false;
-        else audio.musicOn = false;
-        renderAudioPanel();
-      }
-      refreshAudioIcons();
-    };
-    s.addEventListener('input', update);
+      if (which === 'sfxVol') audio.sfxVol = val / 100; else audio.musicVol = val / 100;
+      s.style.setProperty('--p', val);
+      const lab = div.querySelector('.ap-val[data-val="' + which.slice(0, -3) + '"]');
+      if (lab) lab.textContent = val + '%';
+      syncAudioPanelUI();
+    });
   });
+  syncAudioPanelUI();
+}
+// อัปเดตสวิตช์/เปอร์เซ็นต์ในแผงโดยไม่สร้างใหม่ (คงการลากสไลเดอร์ลื่น)
+function syncAudioPanelUI() {
+  const div = document.getElementById('audio-panel');
+  if (!div) return;
+  const setSw = (act, on) => {
+    const sw = div.querySelector('.ap-switch[data-act="' + act + '"]');
+    if (!sw) return;
+    sw.classList.toggle('on', !!on);
+    sw.setAttribute('aria-checked', on ? 'true' : 'false');
+  };
+  setSw('sfxToggle', audio.sfxOn);
+  setSw('musicToggle', audio.musicOn);
+  const vSfx = Math.round(audio.sfxVol * 100), vMus = Math.round(audio.musicVol * 100);
+  const labS = div.querySelector('.ap-val[data-val="sfx"]'); if (labS) labS.textContent = vSfx + '%';
+  const labM = div.querySelector('.ap-val[data-val="music"]'); if (labM) labM.textContent = vMus + '%';
+  const slS = div.querySelector('.ap-slider[data-act="sfxVol"]'); if (slS) { slS.value = vSfx; slS.style.setProperty('--p', vSfx); }
+  const slM = div.querySelector('.ap-slider[data-act="musicVol"]'); if (slM) { slM.value = vMus; slM.style.setProperty('--p', vMus); }
   refreshAudioIcons();
 }
-
 function onAudioPanelClick(e) {
   const b = e.target.closest('[data-act]');
-  if (!b || b.disabled) return;
+  if (!b) return;
   const act = b.dataset.act;
   if (act === 'close') { hideAudioPanel(); return; }
-  if (act === 'sfxToggle') { audio.sfxOn = !audio.sfxOn; renderAudioPanel(); refreshAudioIcons(); return; }
-  if (act === 'musicToggle') { audio.musicOn = !audio.musicOn; renderAudioPanel(); refreshAudioIcons(); return; }
+  if (act === 'sfxToggle') {
+    const next = !audio.sfxOn;
+    if (next && audio.sfxVol <= 0) audio.sfxVol = 0.48;   // เปิดกลับมาแล้วเมื่อปิดเพราะลาก 0 → คืนระดับเริ่มต้น
+    audio.sfxOn = next;
+    syncAudioPanelUI();
+    return;
+  }
+  if (act === 'musicToggle') {
+    const next = !audio.musicOn;
+    if (next && audio.musicVol <= 0) audio.musicVol = 0.22;
+    audio.musicOn = next;
+    syncAudioPanelUI();
+    return;
+  }
 }
 
 function hideAudioPanel() {
@@ -2215,7 +2249,7 @@ function showAudioPanel() {
   if (!div) {
     div = document.createElement('div');
     div.id = 'audio-panel';
-    div.className = 'mode-panel';   // reuse same base style
+    div.className = 'audio-panel';
     div.addEventListener('click', onAudioPanelClick);
     document.body.appendChild(div);
   }
