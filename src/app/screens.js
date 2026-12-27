@@ -368,12 +368,11 @@ export function lobbyHud({ players, room, me, myReady = false, teamMode = false,
   const mcHead = el('div', 'lp-mc-head');
   const heroIco = el('div', 'lp-hero-ico', '🎮');
   const heroMain = el('div', 'lp-hero-main');
-  const heroKicker = el('div', 'lp-kicker', 'โหมดหลัก');
   const heroNameRow = el('div', 'lp-hero-name-row');
   const heroName = el('div', 'lp-hero-name', '');
   const subBadge = el('span', 'lp-sub-badge', '');
   heroNameRow.append(heroName, subBadge);
-  heroMain.append(heroKicker, heroNameRow);
+  heroMain.append(heroNameRow);
   mcHead.append(heroIco, heroMain);
   if (me.host) {
     const cbtn = el('button', 'lp-custom-btn', '⚙ CUSTOM');
@@ -387,20 +386,20 @@ export function lobbyHud({ players, room, me, myReady = false, teamMode = false,
     mcHead.appendChild(lock);
     root._lockChip = lock;
   }
-  const heroMeta = el('div', 'lp-hero-meta');
-  modeCard.append(mcHead, heroMeta);
+  modeCard.append(mcHead);
   scroll.appendChild(modeCard);
 
-  // กติกา (มีคำอธิบายโหมดอยู่ในกรอบนี้ด้วย — แยกจากชื่อโหมดชัดเจน)
+  // กติกา (เวลา/สรุปกติกา + คำอธิบายโหมด + ข้อกติกา รวมอยู่ในกรอบนี้)
   const rulesCard = el('section', 'lp-card lp-rules-card');
   const rulesHead = el('div', 'lp-card-head');
   rulesHead.append(el('span', 'lp-sticker lp-sticker-yellow', 'กติกา'), el('span', 'lp-card-sub', 'RULES'));
+  const metaRow = el('div', 'lp-meta-row');
   const descBox = el('div', 'lp-desc-box');
   descBox.append(el('span', 'lp-desc-label', '💬 คำอธิบายโหมด'));
   const descText = el('p', 'lp-desc-text', '');
   descBox.appendChild(descText);
   const rulesUl = el('ul', 'lp-rules');
-  rulesCard.append(rulesHead, descBox, rulesUl);
+  rulesCard.append(rulesHead, metaRow, descBox, rulesUl);
   scroll.appendChild(rulesCard);
 
   // วิธีเล่น
@@ -445,7 +444,7 @@ export function lobbyHud({ players, room, me, myReady = false, teamMode = false,
 
   root.appendChild(panel);
   root._quit = quit;
-  root._modeInfo = { heroIco, heroName, subBadge, heroMeta, descText, rulesUl, howOl, sig: '' };
+  root._modeInfo = { heroIco, heroName, subBadge, metaRow, descText, rulesUl, howOl, sig: '' };
   if (mode) refreshLobbyModeInfo(root, mode, settings);
   refreshLobbyHud(root, { me, players, myReady, teamMode, bossMode, mode, settings, hostEditing, startPending, unsupported });
   return root;
@@ -523,10 +522,12 @@ export function refreshLobbyModeInfo(hud, mode, settings) {
     mi.subBadge.classList.toggle('is-boss', isBoss);
   }
   if (mi.descText) mi.descText.textContent = mode.desc || '';
-  mi.heroMeta.replaceChildren();
-  meta.split('·').map((s) => s.trim()).filter(Boolean).forEach((part, i) => {
-    mi.heroMeta.appendChild(el('span', 'lp-chip' + (i === 0 ? ' lp-chip-hot' : ''), part));
-  });
+  if (mi.metaRow) {
+    mi.metaRow.replaceChildren();
+    meta.split('·').map((s) => s.trim()).filter(Boolean).forEach((part, i) => {
+      mi.metaRow.appendChild(el('span', 'lp-chip' + (i === 0 ? ' lp-chip-hot' : ''), part));
+    });
+  }
   mi.rulesUl.replaceChildren();
   for (const r of (mode.rules || []).slice(0, 6)) {
     const li = el('li');
