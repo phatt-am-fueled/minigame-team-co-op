@@ -55,8 +55,8 @@ let controls;
 const controlsO = new OrbitControls(orthoCam, renderer.domElement);
 controlsO.enableDamping = true;
 controlsO.dampingFactor = 0.1;
-controlsO.minZoom = 3;
-controlsO.maxZoom = 30;
+controlsO.minZoom = 1.2;
+controlsO.maxZoom = 10;
 controlsO.maxPolarAngle = Math.PI * 0.46;
 const controlsP = new OrbitControls(perspCam, renderer.domElement);
 controlsP.enableDamping = true;
@@ -193,6 +193,11 @@ let hudAccum = 0;
 const playerObjs = new Map();  // id -> Group
 let previewChar = null;
 let previewSpin = null;      // (dir) => เปิดเมื่ออยู่ในหน้าจอแต่งตัว; null = ปิด (ใช้ Q/E หมุนตัวในล็อบบี้)
+let previewYawAnim = null;   // { from, to, t, dur } หมุนโชว์ 360° แบบนุ่มนวล
+let previewYawTarget = null; // มุมเป้าหมายเวลา กด ↺ / ↻ (เลื่อนนุ่ม ๆ)
+let previewCheerTimer = null;
+let boothAnim = null;        // tween กล้อง/ตำแหน่งตัวละครระหว่าง home ↔ customize
+let leavingCustomize = false;
 
 function disposeObj(obj) {
   obj.traverse((o) => {
@@ -253,26 +258,144 @@ function clearPreview() {
   }
 }
 
-function setPreview(profileObj, offX = 0) {
+function setPreview(profileObj, offX = -1.3) {
   clearPreview();
   previewChar = createCharacter(profileObj);
   previewChar.position.set(offX, 0.02, 0);
   previewChar.userData.ntBoost = 0.5;    // ป้ายชื่อพรีวิว (ยังเล็กกว่าล็อบบี้)
-  refreshPreviewStage();
+  resetPreviewMotion();
+  if (previewChar.userData.nametag) previewChar.userData.nametag.scale.set(3.2 * 0.5, 0.8 * 0.5, 1);
   charHolder.add(previewChar);
 }
 
-function refreshPreviewStage(resetRot = true) {
+// รีเซ็ตท่าทาง/การเคลื่อนไหวของพรีวิว (ไม่แตะ rotation.y — ให้ tween หรือผู้เล่นกำหนด)
+function resetPreviewMotion() {
   if (!previewChar) return;
-  const c = previewChar;
-  c.userData.previewSpinV = 0;
-  c.userData.celebrate = false;
-  const u = c.userData;
+  const u = previewChar.userData;
+  u.previewSpinV = 0;
+  u.celebrate = false;
   u.hop.y = 0; u.hop.vy = 0; u.landT = 0; u.airFactor = 0;
-  u.armL.rotation.x = -0.15; u.armR.rotation.x = -0.15;
-  if (resetRot) c.rotation.set(0, 0, 0);
-  c.position.set(phase === 'customize' ? -1.25 : -1.3, 0.02, 0);
-  if (u.nametag) u.nametag.scale.set(3.2 * (u.ntBoost || 1), 0.8 * (u.ntBoost || 1), 1);
+  if (u.armL) u.armL.rotation.x = -0.15;
+  if (u.armR) u.armR.rotation.x = -0.15;
+  previewChar.rotation.x = 0;
+  previewChar.rotation.z = 0;
+  previewYawAnim = null;
+  previewYawTarget = null;
+  clearTimeout(previewCheerTimer);
+}
+
+function normalizeAngle(a) {
+  let x = a;
+  while (x > Math.PI) x -= Math.PI * 2;
+  while (x < -Math.PI) x += Math.PI * 2;
+  return x;
+}
+
+// ── tween กล้อง booth ระหว่างหน้า home ↔ หน้าแต่งตัว (ตัวละครเลื่อนต่อเนื่อง ไม่ตัดภาพ) ──
+function easeInOutCubic(k) { return k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2; }
+
+function homeBoothPose() {
+  return { camPos: new THREE.Vector3(6, 5.5, 6), target: new THREE.Vector3(0, 1.6, 0), zoom: 3, previewX: -1.3, rotY: 0 };
+}
+
+function customBoothPose() {
+  const vw = window.innerWidth, vh = window.innerHeight;
+  const zoom = (0.48 * 2 * FRUST) / 3.2;        // ตัวละครสูง ~48% ของความสูงจอ
+  const panelW = Math.min(560, (vw <= 1366 ? 0.47 : 0.46) * vw);
+  const padX = 0.022 * vw;
+  const freeW = Math.max(240, vw - panelW - padX * 2 - 0.02 * vw);
+  const stageCx = padX + freeW * 0.5;           // กึ่งกลางพื้นที่ว่างซ้ายของแผง
+  const pxPerWorld = (vh * zoom) / (2 * FRUST);
+  const previewX = (stageCx - vw / 2) / pxPerWorld;
+  return { camPos: new THREE.Vector3(0, 2.55, 6.4), target: new THREE.Vector3(0, 1.25, 0), zoom, previewX, rotY: 0 };
+}
+
+function boothPoseNow() {
+  return {
+    camPos: orthoCam.position.clone(),
+    target: controlsO.target.clone(),
+    zoom: orthoCam.zoom,
+    previewX: previewChar ? previewChar.position.x : -1.3,
+    rotY: previewChar ? previewChar.rotation.y : 0,
+  };
+}
+
+function applyBoothPose(p) {
+  orthoCam.position.copy(p.camPos);
+  controlsO.target.copy(p.target);
+  orthoCam.zoom = p.zoom;
+  orthoCam.updateProjectionMatrix();
+  orthoCam.lookAt(p.target);
+  if (previewChar) {
+    previewChar.position.x = p.previewX;
+    previewChar.position.z = 0;
+    previewChar.rotation.y = p.rotY;
+    previewChar.rotation.x = 0;
+    previewChar.rotation.z = 0;
+  }
+}
+
+function startBoothTween(to, dur = 0.55, onDone = null) {
+  const from = boothPoseNow();
+  boothAnim = { from, to, t: 0, dur, onDone };
+  applyBoothPose(from);
+}
+
+function updateBoothTween(dt) {
+  if (!boothAnim) return;
+  const A = boothAnim;
+  A.t += dt;
+  const k = easeInOutCubic(Math.min(1, A.t / A.dur));
+  const from = A.from, to = A.to;
+  applyBoothPose({
+    camPos: from.camPos.clone().lerp(to.camPos, k),
+    target: from.target.clone().lerp(to.target, k),
+    zoom: from.zoom + (to.zoom - from.zoom) * k,
+    previewX: from.previewX + (to.previewX - from.previewX) * k,
+    rotY: from.rotY + (to.rotY - from.rotY) * k,
+  });
+  if (A.t >= A.dur) {
+    boothAnim = null;
+    applyBoothPose(to);
+    controlsO.update();
+    if (A.onDone) A.onDone();
+  }
+}
+
+// อัปเดตตำแหน่ง UI ลอย (ป้ายชื่อ/ปุ่มสุ่ม/แถบแอคชั่น) ให้เกาะตำแหน่งจริงของตัวละครบนจอ
+function updateCustomizeAnchors() {
+  const rootEl = document.querySelector('.screen.custom');
+  if (!rootEl || !previewChar) return;
+  const vw = window.innerWidth, vh = window.innerHeight;
+  const px = previewChar.position.x, pz = previewChar.position.z;
+  const proj = (x, y, z) => {
+    const v = new THREE.Vector3(x, y, z).project(camera);
+    return { x: (v.x * 0.5 + 0.5) * vw, y: (-v.y * 0.5 + 0.5) * vh };
+  };
+  const tag = proj(px, 2.96, pz);
+  const feet = proj(px, 0.0, pz);
+  const l = proj(px - 1.08, 1.3, pz);
+  const r = proj(px + 1.08, 1.3, pz);
+  const st = rootEl.style;
+  st.setProperty('--pv-x', tag.x.toFixed(1) + 'px');
+  st.setProperty('--pv-tag-y', (tag.y - 2).toFixed(1) + 'px');
+  st.setProperty('--pv-feet-y', (feet.y + 12).toFixed(1) + 'px');
+  st.setProperty('--pv-left', Math.min(l.x, r.x).toFixed(1) + 'px');
+  st.setProperty('--pv-right', Math.max(l.x, r.x).toFixed(1) + 'px');
+}
+
+function startPreviewSpin() {
+  if (!previewChar) return;
+  previewYawTarget = null;
+  const from = previewChar.rotation.y;
+  previewYawAnim = { from, to: from + Math.PI * 2, t: 0, dur: 0.85 };
+}
+
+function rotatePreview(dir) {
+  if (!previewChar) return;
+  const base = previewYawAnim ? previewYawAnim.to : (previewYawTarget != null ? previewYawTarget : previewChar.rotation.y);
+  previewYawAnim = null;
+  previewYawTarget = base + dir * (Math.PI / 4);
 }
 
 // ── viewport: แยกพื้นที่เวที 3D (ซ้าย) กับแผงคำ (ขวา) ตอนอยู่ในเกม ──
@@ -492,7 +615,7 @@ function cameraView(mode) {
   }
   camera = orthoCam; controls = controlsO;
   controlsO.enabled = true; controlsP.enabled = false;
-  orthoCam.zoom = 1;
+  orthoCam.zoom = mode === 'podiumShot' ? 1 : 3;
   orthoCam.updateProjectionMatrix();
   if (mode === 'podiumShot') { orthoCam.position.set(-3.4, 2.4, -3.6); controlsO.target.set(-6.2, 1.3, -6.2); }
   else { orthoCam.position.set(6, 5.5, 6); controlsO.target.set(0, 1.6, 0); }
@@ -528,7 +651,7 @@ window.addEventListener('keyup', (e) => {
 function eatKeys() { keys.clear(); }
 
 function onBackPressed() {
-  if (lobbyStart) return;   // กำลังนับถอยหลังเข้าเกม — ปิดไม่ได้
+  if (lobbyStart || boothAnim) return;   // กำลังนับถอยหลัง/กำลังเปลี่ยนฉาก — ปิดไม่ได้
   if (phase === 'customize') return;   // ใช้ปุ่ม ✓ ตกลงในหน้าต่างแต่งตัวแทน
   if (document.getElementById('audio-panel')) { hideAudioPanel(); return; }
   if (document.getElementById('mode-panel')) { hideModePanel(); return; }
@@ -545,6 +668,7 @@ function renderHome() {
   quietToHome();
   netClose();
   S.unbindBoss();
+  boothAnim = null; leavingCustomize = false; previewSpin = null;
   phase = 'home';
   audio.play('home');
   applyViewport();
@@ -577,6 +701,7 @@ function renderJoin() {
   lastScreenBefore = 'home';
   netClose();
   S.unbindBoss();
+  boothAnim = null; leavingCustomize = false; previewSpin = null;
   phase = 'join';
   applyViewport();
   eatKeys();
@@ -584,6 +709,14 @@ function renderJoin() {
   lobbyWorld.visible = false;
   arena.visible = false;
   cameraView('booth');
+  if (previewChar) {
+    previewChar.position.x = -1.3; previewChar.position.z = 0;
+    previewChar.rotation.set(0, 0, 0);
+    resetPreviewMotion();
+    if (previewChar.userData.nametag) previewChar.userData.nametag.visible = true;
+    applyBoothPose(homeBoothPose());
+    controlsO.update();
+  }
   sm.show('join', () => S.joinScreen({
     initial: '',
     onJoin: (code) => {
@@ -594,70 +727,111 @@ function renderJoin() {
   }));
 }
 
+// ── เข้าหน้าแต่งตัว: ตัวละคร/กล้องเลื่อนนุ่ม ๆ ไปจุดยืนในหน้าแต่งตัวก่อน แล้วเมนูค่อยโผล่ ──
 function renderCustomize(from = 'home') {
+  if (boothAnim || leavingCustomize) return;
+  if (phase === 'customize' && document.querySelector('.screen.custom')) return;
   lastScreenBefore = from;
   S.unbindBoss();
   phase = 'customize';
-  applyViewport();
   eatKeys();
   booth.visible = true;
   lobbyWorld.visible = false;
   arena.visible = false;
-  cameraView('booth');
-  const rig = controlsO.target;
-  rig.set(0, 1.15, 0);
-  orthoCam.position.set(0, 2.55, 6.4);
-  controlsO.update();
-  setPreview(profile, -1.5);
-  previewSpin = null;
+  camera = orthoCam;
+  controls = controlsO;
+  controlsO.enabled = true;
+  controlsP.enabled = false;
+  previewSpin = (dir) => rotatePreview(dir);   // Q/E หมุนตัวละครในหน้าแต่งตัวได้
+
+  // เฟดหน้าเดิมออก (home/join)
+  const cur = sm.root.firstChild;
+  if (cur) cur.classList.add('leaving');
+  setTimeout(() => {
+    if (phase === 'customize' && !document.querySelector('.custom-wrap')) sm.show('blank', () => null);
+  }, 170);
+
+  // ใช้ตัวละครเดิมต่อเนื่อง (ไม่ตัดภาพ) — ถ้ายังไม่มีค่อยสร้าง
+  if (!previewChar) setPreview(profile.name ? profile : PRESETS.player, -1.3);
+  else {
+    resetPreviewMotion();
+    if (previewChar.userData.nametag) previewChar.userData.nametag.visible = true;
+  }
+  startBoothTween(customBoothPose(), 0.62, () => showCustomizeScreen(from));
+}
+
+function showCustomizeScreen(from = 'home') {
+  if (phase !== 'customize') return;
+  if (previewChar && previewChar.userData.nametag) previewChar.userData.nametag.visible = false; // ใช้ป้ายชื่อ HTML ลอยแทน
   sm.show('customize', () => S.customizeScreen({
     draft: { ...profile },
-    doneLabel: (lastScreenBefore === 'join' || (from === 'join')) ? '✅ ไปเข้ารหัส' : '✅ ตกลง',
+    doneLabel: (lastScreenBefore === 'join' || from === 'join') ? '✅ ไปเข้ารหัส' : '✅ ตกลง',
     onChange: (patch) => {
+      if (phase !== 'customize') return;
       const keys = Object.keys(patch);
       const nameOnly = keys.length === 1 && keys[0] === 'name';
       profile = { ...profile, ...patch };
-      if (nameOnly && previewChar) setCharacterName(previewChar, profile.name);
-      else {
-        const rot = previewChar ? previewChar.rotation.y : 0;
-        setPreview(profile, -1.5);
-        if (previewChar) previewChar.rotation.y = rot;
+      if (nameOnly && previewChar) { setCharacterName(previewChar, profile.name); return; }
+      const keepX = previewChar ? previewChar.position.x : customBoothPose().previewX;
+      const rot = previewChar ? previewChar.rotation.y : 0;
+      setPreview(profile, keepX);
+      if (previewChar) {
+        previewChar.rotation.y = rot;
+        if (previewChar.userData.nametag) previewChar.userData.nametag.visible = false;
       }
       const btn = document.querySelector('.custom-panel .confirm-btn');
       if (btn) btn.disabled = !profile.name;
     },
     onRandomize: () => {
+      if (phase !== 'customize' || !previewChar) return;
       const pool = {
         emoji: EMOJI_CHOICES[Math.floor(Math.random() * EMOJI_CHOICES.length)],
         color: COLOR_CHOICES[Math.floor(Math.random() * COLOR_CHOICES.length)],
         faceTint: FACE_TINTS[Math.floor(Math.random() * FACE_TINTS.length)],
         pattern: PATTERNS[Math.floor(Math.random() * PATTERNS.length)].id,
+        ...(profile.name ? {} : { name: RANDOM_NAMES[Math.floor(Math.random() * RANDOM_NAMES.length)] }),
       };
       profile = { ...profile, ...pool };
-      setPreview(profile, -1.5);
-      if (previewChar) previewChar.userData.previewSpinV = Math.random() < 0.5 ? -6 : 6;
+      const keepX = previewChar.position.x;
+      setPreview(profile, keepX);
+      if (previewChar) {
+        if (previewChar.userData.nametag) previewChar.userData.nametag.visible = false;
+        startPreviewSpin();
+      }
       sfx.click();
-      const tabs = document.querySelectorAll('.custom-tab');
-      tabs.forEach((t) => t.classList.remove('sel'));
-      const faceTab = document.querySelector('.custom-tab');
-      if (faceTab) faceTab.classList.add('sel');
-      const panes = document.querySelectorAll('.custom-pane');
-      panes.forEach((pn, i) => { pn.hidden = i !== 0; });
-      renderCustomize(from);
+      showCustomizeScreen(from);   // รีเฟรชแผง/แท็บ (ไม่แตะกล้องกับตัวละคร)
     },
-    onSpin: (dir) => { if (previewChar) previewChar.userData.previewSpinV = dir * 4.5; },
+    onSpin: (dir) => rotatePreview(dir),
     onEmote: (kind) => {
-      if (!previewChar) return;
+      if (!previewChar || boothAnim) return;
       const u = previewChar.userData;
-      if (kind === 'hop') hopCharacter(previewChar, 0.55);
-      else if (kind === 'cheer') { u.celebrate = true; sfx.combo(); }
-      else if (kind === 'spin') u.previewSpinV = Math.random() < 0.5 ? -14 : 14;
+      if (kind === 'hop') { hopCharacter(previewChar, 0); sfx.click(); }
+      else if (kind === 'cheer') {
+        u.celebrate = true; sfx.combo();
+        clearTimeout(previewCheerTimer);
+        previewCheerTimer = setTimeout(() => { if (previewChar) previewChar.userData.celebrate = false; }, 1500);
+      } else if (kind === 'spin') { startPreviewSpin(); sfx.click(); }
     },
-    onDone: () => {
-      if (lastScreenBefore === 'join') { renderJoin(); return; }
-      renderHome();
-    },
+    onDone: () => leaveCustomize(),
   }));
+  updateCustomizeAnchors();
+}
+
+// ── ออกจากหน้าแต่งตัว: เมนูเฟดออก ตัวละคร/กล้องเลื่อนกลับจุดเดิม แล้วค่อยแสดงหน้า home/join ──
+function leaveCustomize() {
+  if (phase !== 'customize' || boothAnim || leavingCustomize) return;
+  const rootEl = document.querySelector('.screen.custom');
+  if (!rootEl) return;
+  leavingCustomize = true;
+  previewSpin = null;
+  rootEl.classList.add('leaving');
+  resetPreviewMotion();
+  if (previewChar && previewChar.userData.nametag) previewChar.userData.nametag.visible = true;
+  startBoothTween(homeBoothPose(), 0.5, () => {
+    leavingCustomize = false;
+    if (lastScreenBefore === 'join') { renderJoin(); return; }
+    renderHome();
+  });
 }
 
 // ── lobby ──
@@ -2384,6 +2558,11 @@ function quietToHome() {
 // ── resize ──
 function onResize() {
   applyViewport();
+  if (phase === 'customize' && !boothAnim && previewChar && document.querySelector('.screen.custom')) {
+    applyBoothPose(customBoothPose());
+    controlsO.update();
+    updateCustomizeAnchors();
+  }
 }
 window.addEventListener('resize', onResize);
 onResize();
@@ -2395,6 +2574,8 @@ function animate() {
   requestAnimationFrame(animate);
   const dt = Math.min(0.05, clock.getDelta());
   const t = clock.elapsedTime;
+
+  if (boothAnim) updateBoothTween(dt);
 
   if (phase === 'lobby') {
     followPlayer(dt);
@@ -2481,14 +2662,23 @@ function animate() {
 
   if (previewChar) {
     const pv = previewChar.userData;
-    if (pv.previewSpinV !== 0) {
-      previewChar.rotation.y += pv.previewSpinV * dt;
-      pv.previewSpinV *= Math.max(0, 1 - dt * 4.5);
-      if (Math.abs(pv.previewSpinV) < 0.02) pv.previewSpinV = 0;
+    if (!boothAnim && phase === 'customize') {
+      if (previewYawAnim) {
+        previewYawAnim.t += dt;
+        const k = Math.min(1, previewYawAnim.t / previewYawAnim.dur);
+        const e = 1 - Math.pow(1 - k, 3);
+        previewChar.rotation.y = previewYawAnim.from + (previewYawAnim.to - previewYawAnim.from) * e;
+        if (k >= 1) { previewChar.rotation.y = normalizeAngle(previewYawAnim.to); previewYawAnim = null; }
+      } else if (previewYawTarget != null) {
+        const d = previewYawTarget - previewChar.rotation.y;
+        previewChar.rotation.y += d * Math.min(1, dt * 14);
+        if (Math.abs(d) < 0.01) { previewChar.rotation.y = normalizeAngle(previewYawTarget); previewYawTarget = null; }
+      }
     }
     if (pv.celebrate && phase !== 'customize') pv.celebrate = false;
     tickCharacter(previewChar, t, dt);
   }
+  if (phase === 'customize' && !boothAnim) updateCustomizeAnchors();
 
   if (gameState === 'countdown') {
     countdown -= dt;
@@ -2577,6 +2767,9 @@ window.__gameDebug = {
     return previewChar.userData.faceShell.material.color.getStyle();
   },
   get previewX() { return previewChar ? previewChar.position.x : null; },
+  get boothAnim() { return !!boothAnim; },
+  get previewTransform() { return previewChar ? { x: +previewChar.position.x.toFixed(3), ry: +previewChar.rotation.y.toFixed(3), celebrate: !!previewChar.userData.celebrate } : null; },
+  get camPose() { return { pos: orthoCam.position.toArray().map(n => +n.toFixed(2)), target: controlsO.target.toArray().map(n => +n.toFixed(2)), zoom: +orthoCam.zoom.toFixed(3), camera: camera === orthoCam ? 'ortho' : 'persp' }; },
   get previewChar() { return previewChar; },
   get previewName() { return previewChar ? previewChar.userData.profile.name : null; },
   get camTarget() { return { x: CAM.target.x, z: CAM.target.z }; },

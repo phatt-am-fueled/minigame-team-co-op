@@ -96,11 +96,14 @@ export class ExampleRound {
 - ฉากประกอบ: ลานไม้ + รั้วเชือก (`buildReadyDeck`), ท่าเรือกลางอ่าว + เรือสปีดโบ๊ทผูกท่า/เรือพาย, เรือหัวโทงฝั่งขวา, โขดหินมนขนาบท่าเรือ, โฟมคลื่นริมหาด, ร่ม/เก้าอี้/โต๊ะเครื่องดื่มริมซ้าย, ปาล์มเอน + ปราสาททราย/ผ้าเช็ดตัว/ลูกบอลริมขวา
 - ฉากโทนทะเล: อ่าวเสี้ยว `shoreZ(x)`, ท่าเรือไม้, เกาะ+ประภาคาร, เรือใบ, เมฆ, พระอาทิตย์, พร็อพชายหาด — กล้องล็อบบี้ก้ม 27.5° (`CAM_OFFSET_Y/Z` ใน App.js) เพื่อเห็นหน้าตัวละครชัดและให้เส้นขอบฟ้าติดขอบบน
 
-### 6.1 หน้าต่างแต่งตัว (customize v3)
-- ซ้าย: เวทีตัวละคร 3D (`renderCustomize` ตั้งกล้อง booth ตรง) + **ป้ายชื่อเหนือหัว** (`.custom-nametag input` พิมพ์ชื่อได้เลย) + **ปุ่ม 🎲 สุ่มลุค** (`onRandomize` → emoji/color/faceTint/pattern + หมุนติ้ว) + **แถบ UNDERFEET** หมุน ↺↻ / กระโดด / ดีใจ (`celebrate`) / หมุนติ้ว (`previewSpinV`)
-- ขวา: แผง 3 แท็บ — ① ใบหน้า (preset 4 + emoji 31 แบบ 5 คอลัมน์) ② สี (tint 12 + body 12 วงกลมแถวละ 6) ③ ลวดลาย (26 แบบ แสดงภาพตัวอย่างจาก `skinPatternDataURL(id, bodyColor)` ตามสีตัวจริง)
-- `customizeScreen` เก็บ state `cur` แล้ว `refresh()` วาดกริด/สวอชใหม่ (ไม่แตะ input ชื่อ); เลือกของ → `onChange(patch)` → App `setPreview(profile,-1.5)` (สร้างตัวละครใหม่ + เก็บมุมหมุนเดิม)
-- ลายผิว: `createCharacter` เรียก `applyPatternTexture(bodyMat, legMat, pattern, bodyColor)` — tile procedural 512px ทาบ `bodyMat.map` (หัว/ลำตัว/แขน/หู/จุก) + `legMat.map` (ขา) ด้วย `SKIN_PATTERN_REPEAT` ต่อลาย (เช่น แถบ/รุ้ง = [2,1]) → เห็นลายทุกมุมมอง ด้านหลัง/ข้าง
+### 6.1 หน้าต่างแต่งตัว (customize v4 — ทรานซิชันลื่น + UI ลอยตามตัว)
+- **เข้า/ออก:** `renderCustomize(from)` เฟดหน้าเดิมออก → `startBoothTween(customBoothPose(), 0.62, showCustomizeScreen)` เลื่อนกล้อง ortho + ตัวละคร (previewChar ตัวเดิม) ไปจุดยืนหน้าแต่งตัว → ค่อยสร้างเมนู (`showCustomizeScreen`) พร้อม CSS animation; กด ✓ → `leaveCustomize()` เพิ่ม `.leaving` ให้เมนูเฟด → tween กลับ `homeBoothPose()` (0.5 วิ) → ค่อยเรียก `renderHome()` / `renderJoin()`. `boothAnim; leavingCustomize` กันกดซ้ำ/ESC ระหว่างเปลี่ยนฉาก
+- **กล้อง booth:** `cameraView('booth')` ตั้ง `orthoCam.zoom = 3` (บ้าน), `controlsO.minZoom = 1.2, maxZoom = 10`; `customBoothPose()` คำนวณ zoom ≈ (`0.48 × 2×FRUST / 3.2`) และ `previewX` ให้ตัวละครสูง ~48% จอ อยู่กึ่งกลางพื้นที่ว่างซ้ายของแผง (คำนวณจากความกว้างแผงจริง)
+- **UI ลอยตามโมเดล (`updateCustomizeAnchors()` ทุกเฟรม):** project ตำแหน่ง previewChar ด้วยกล้อง → CSS vars บน `.screen.custom`: `--pv-x` (center/ป้ายชื่อ/แถบแอคชั่น), `--pv-tag-y` (เหนือหัว y≈2.96), `--pv-feet-y` (ใต้เท้า), `--pv-left` (ขอบซ้ายตัว) ให้ `.custom-nametag`, `.dice-btn`, `.custom-dock` เกาะตำแหน่งจริง (ไม่ทับโมเดล) — resize ระหว่างหน้าแต่งตัวจะ snap pose ใหม่
+- **ป้ายชื่อ = input ใน pill เหนือหัว** (`.custom-nametag` พิมพ์เปลี่ยนชื่อได้ทันที; ซ่อน 3D nametag ระหว่าง customize แล้วคืนตอนออก) · **🎲 สุ่มลุค** อยู่ล่างซ้ายนอกโมเดล (สุ่ม emoji/color/faceTint/pattern + ตั้งชื่อสุ่มถ้ายังว่าง + หมุนโชว์ 360°) · **แถบแอคชั่นใต้เท้า:** ↺/↻ หมุน 45° แบบ smooth (`previewYawTarget`), กระโดด (`hopCharacter(previewChar, 0)` — ไม่สะสม tilt), ดีใจ (`celebrate` 1.5 วิ + กระโดดเบา ๆ), หมุนโชว์ (`previewYawAnim` 0→2π ease-out จบกลับทิศเดิม)
+- **แผงขวา 3 แท็บ:** ① ใบหน้า (preset 4 ชิป + emoji 31 แบบ การ์ดวงกลมพาสเทลตามสีเส้นหน้า, การ์ด selected เหลือง, tooltip ชื่ออารมณ์) ② สี (tint 12 + body 12 วงกลมแถวละ 6) ③ ลวดลาย (26 แบบ + ภาพตัวอย่างจาก `skinPatternDataURL(id, bodyColor)`)
+- เลือกของ → `onChange(patch)` → App `setPreview(profile, keepX)` (สร้างตัวละครใหม่ เก็บมุมหมุนเดิม + ซ่อน 3D nametag); `customizeScreen` เก็บ `cur` แล้ว `refresh()` วาดการ์ด/สวอชใหม่
+- **ลายผิว:** `applyPatternTexture(bodyMat, legMat, pattern, bodyColor)` ทา CanvasTexture (tile 512) บน `bodyMat` (หัว/ลำตัว/แขน/หู/จุก) + `legMat` (ขา) ผ่าน `bodyMat.map` / `legMat.map` ตาม `SKIN_PATTERN_REPEAT`
 
 ## 7. กล้อง/เลย์เอาต์
 - เดสก์ท็อปเท่านั้น: เวที 3D ซ้าย ~60% + แผงข้อมูลขวา 40% (`lobbyPanelW()` / `applyViewport()` ใน App.js)
