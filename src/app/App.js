@@ -804,10 +804,10 @@ function onBackPressed() {
 
 let lastScreenBefore = 'home';
 
-// ฉากหลังชิ้นใหญ่ของแท่น booth โชว์เฉพาะหน้าแต่งตัว (หน้า home ฟอร์มอ่านง่าย)
+// โมเดลตกแต่งแท่น booth (ปาล์ม/ลูกโป่ง/เซิร์ฟบอร์ด/เมฆ) — โชว์ทุกหน้า booth (home / join / แต่งตัว)
 function syncBoothDecor() {
   const deco = booth.getObjectByName('boothBigDecor');
-  if (deco) deco.visible = phase === 'customize';
+  if (deco) deco.visible = true;
 }
 
 // ── หน้าจอหลัก ──
