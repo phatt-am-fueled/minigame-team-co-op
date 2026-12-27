@@ -303,11 +303,12 @@ function customBoothPose() {
   const zoom = (0.48 * 2 * FRUST) / 3.2;        // ตัวละครสูง ~48% ของความสูงจอ
   const panelW = Math.min(560, (vw <= 1366 ? 0.47 : 0.46) * vw);
   const padX = 0.022 * vw;
-  const freeW = Math.max(240, vw - panelW - padX * 2 - 0.02 * vw);
+  const freeW = Math.max(240, vw - panelW - padX * 2);
   const stageCx = padX + freeW * 0.5;           // กึ่งกลางพื้นที่ว่างซ้ายของแผง
   const pxPerWorld = (vh * zoom) / (2 * FRUST);
-  const previewX = (stageCx - vw / 2) / pxPerWorld;
-  return { camPos: new THREE.Vector3(0, 2.55, 6.4), target: new THREE.Vector3(0, 1.25, 0), zoom, previewX, rotY: 0 };
+  // ตัวละครยืนกลางแท่น (world x = 0) — ขยับเป้าหมายกล้องให้ 세계 0 ไปอยู่กึ่งกลางเวทีพอดี
+  const tx = (vw / 2 - stageCx) / pxPerWorld;
+  return { camPos: new THREE.Vector3(tx, 2.55, 6.4), target: new THREE.Vector3(tx, 1.25, 0), zoom, previewX: 0, rotY: 0 };
 }
 
 function boothPoseNow() {
@@ -372,13 +373,11 @@ function updateCustomizeAnchors() {
     const v = new THREE.Vector3(x, y, z).project(camera);
     return { x: (v.x * 0.5 + 0.5) * vw, y: (-v.y * 0.5 + 0.5) * vh };
   };
-  const tag = proj(px, 2.96, pz);
   const feet = proj(px, 0.0, pz);
   const l = proj(px - 1.08, 1.3, pz);
   const r = proj(px + 1.08, 1.3, pz);
   const st = rootEl.style;
-  st.setProperty('--pv-x', tag.x.toFixed(1) + 'px');
-  st.setProperty('--pv-tag-y', (tag.y - 2).toFixed(1) + 'px');
+  st.setProperty('--pv-x', feet.x.toFixed(1) + 'px');
   st.setProperty('--pv-feet-y', (feet.y + 12).toFixed(1) + 'px');
   st.setProperty('--pv-left', Math.min(l.x, r.x).toFixed(1) + 'px');
   st.setProperty('--pv-right', Math.max(l.x, r.x).toFixed(1) + 'px');
@@ -762,7 +761,6 @@ function renderCustomize(from = 'home') {
 
 function showCustomizeScreen(from = 'home') {
   if (phase !== 'customize') return;
-  if (previewChar && previewChar.userData.nametag) previewChar.userData.nametag.visible = false; // ใช้ป้ายชื่อ HTML ลอยแทน
   sm.show('customize', () => S.customizeScreen({
     draft: { ...profile },
     doneLabel: (lastScreenBefore === 'join' || from === 'join') ? '✅ ไปเข้ารหัส' : '✅ ตกลง',
@@ -775,10 +773,7 @@ function showCustomizeScreen(from = 'home') {
       const keepX = previewChar ? previewChar.position.x : customBoothPose().previewX;
       const rot = previewChar ? previewChar.rotation.y : 0;
       setPreview(profile, keepX);
-      if (previewChar) {
-        previewChar.rotation.y = rot;
-        if (previewChar.userData.nametag) previewChar.userData.nametag.visible = false;
-      }
+      if (previewChar) previewChar.rotation.y = rot;
       const btn = document.querySelector('.custom-panel .confirm-btn');
       if (btn) btn.disabled = !profile.name;
     },
@@ -794,10 +789,7 @@ function showCustomizeScreen(from = 'home') {
       profile = { ...profile, ...pool };
       const keepX = previewChar.position.x;
       setPreview(profile, keepX);
-      if (previewChar) {
-        if (previewChar.userData.nametag) previewChar.userData.nametag.visible = false;
-        startPreviewSpin();
-      }
+      if (previewChar) startPreviewSpin();
       sfx.click();
       showCustomizeScreen(from);   // รีเฟรชแผง/แท็บ (ไม่แตะกล้องกับตัวละคร)
     },
@@ -826,7 +818,6 @@ function leaveCustomize() {
   previewSpin = null;
   rootEl.classList.add('leaving');
   resetPreviewMotion();
-  if (previewChar && previewChar.userData.nametag) previewChar.userData.nametag.visible = true;
   startBoothTween(homeBoothPose(), 0.5, () => {
     leavingCustomize = false;
     if (lastScreenBefore === 'join') { renderJoin(); return; }

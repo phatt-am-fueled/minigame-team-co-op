@@ -127,26 +127,6 @@ export function customizeScreen({ draft, onChange, onRandomize, onSpin, onEmote,
   // ══ เวที 3D: UI ลอยตามตำแหน่งตัวละคร (App คำนวณ CSS vars --pv-* ทุกเฟรม) ══
   const stage = el('div', 'custom-stage');
 
-  // ป้ายชื่อเหนือหัว — คลิกแล้วพิมพ์เปลี่ยนชื่อได้ทันที
-  const nameTag = el('label', 'custom-nametag');
-  nameTag.title = 'คลิกเพื่อเปลี่ยนชื่อ';
-  nameTag.appendChild(el('span', 'cn-pen', '✏️'));
-  const nameInput = el('input', null);
-  nameInput.type = 'text';
-  nameInput.maxLength = 12;
-  nameInput.placeholder = 'ชื่อของคุณ';
-  nameInput.autocomplete = 'off';
-  nameInput.value = cur.name || '';
-  nameTag.appendChild(nameInput);
-  nameTag.addEventListener('click', () => nameInput.focus());
-  stage.appendChild(nameTag);
-
-  const fitNameWidth = () => {
-    const n = Math.max(3, Math.min(12, (cur.name || '').length));
-    nameInput.style.width = (n + 2) + 'ch';
-  };
-  fitNameWidth();
-
   // 🎲 สุ่มลุค
   const dice = el('button', 'dice-btn', '');
   dice.type = 'button';
@@ -174,8 +154,21 @@ export function customizeScreen({ draft, onChange, onRandomize, onSpin, onEmote,
   stage.appendChild(dock);
   wrap.appendChild(stage);
 
-  // ══ แผงขวา: 3 แท็บ ══
+  // ══ แผงขวา: ช่องชื่อ + 3 แท็บ ══
   const panel = el('div', 'custom-panel');
+
+  // ชื่อผู้เล่น (อยู่ในหน้าต่างเมนู — ตัวละครด้านซ้ายมีป้ายชื่อ 3D อัปเดตตามขณะพิมพ์)
+  const nameRow = el('label', 'custom-name-row');
+  nameRow.appendChild(el('span', 'cnr-label', '✏️ ชื่อผู้เล่น'));
+  const nameInput = el('input', null);
+  nameInput.type = 'text';
+  nameInput.maxLength = 12;
+  nameInput.placeholder = 'ใส่ชื่อเล่น (≤12 ตัว)';
+  nameInput.autocomplete = 'off';
+  nameInput.value = cur.name || '';
+  nameRow.appendChild(nameInput);
+  panel.appendChild(nameRow);
+
   const tabs = el('div', 'custom-tabs');
   const tabDefs = [
     ['face', '😀 ใบหน้า'],
@@ -320,7 +313,6 @@ export function customizeScreen({ draft, onChange, onRandomize, onSpin, onEmote,
     renderEmoji();
     renderPatterns();
     if (document.activeElement !== nameInput) nameInput.value = cur.name || '';
-    fitNameWidth();
     ok.disabled = !cur.name;
   }
   function apply(patch) {
@@ -332,7 +324,6 @@ export function customizeScreen({ draft, onChange, onRandomize, onSpin, onEmote,
   nameInput.addEventListener('input', () => {
     cur.name = nameInput.value.trim().slice(0, 12);
     onChange({ name: cur.name });
-    fitNameWidth();
     ok.disabled = !cur.name;
   });
 
