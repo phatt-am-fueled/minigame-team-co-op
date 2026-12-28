@@ -209,3 +209,19 @@ client (src/shared/net/partyClient.js)               worker (server/index.js)
 - `screens.js` เป็น DOM string/imperative ทั้งหมด (ไม่ใช้ framework) — รักษารูปแบบเดิม
 - โหมด `team`/`attack` ใช้ engine ร่วมกัน (`AttackRound`) ต่างกันที่ `teams` และ `rule`
 - ยังไม่มี unit test อัตโนมัติ — ใช้ checklist ใน `CONTRIBUTING.md` + `__gameDebug`
+
+## 10. บันทึกการเปลี่ยนแปลงล่าสุด (PR #4 — สาขา `feat/mobile-ux-game-hud-mr`)
+
+- **เวทีพิมพ์เร็วธีม "เกาะกลางน้ำสไตล์เกมโชว์"** (`world.js` `buildArena`, 2026-12-28):
+  - ทะเลลากูน `waveTexture()` + เลื่อน offset ในเกม (คลื่นเร่ง + โทน Golden Hour ใน 10 วิท้ายผ่าน `updateArenaLife`/`applyArenaMood`) · diamond grid จาง · โฟมวนรอบดาดฟ้า 3 ชั้น (`foamCollarMesh`, ใช้ `isShoreFoam` ของ `animateLobbyLife`)
+  - ฉากหลังขอบฟ้า painterly `arenaSkyTexture()` บนระนาบ `arenaBackdrop` (z=−64) + `addCloud` · เกาะไกลทรายโค้ง+เนินหญ้า+ปาล์ม 5 ต้น+ร่ม+เซิร์ฟบอร์ด+บอล+โฟม (`arenaFarShore`) · `addIsland` 2 เกาะ · `addBunting`
+  - ซุ้มทิกิไม้ไผ่ 4 มุม `addTikiHut` (เสา/ระเบียง/หลังคาจาก 2 ชั้น/โคม/ป้าย) + สะพานไม้สั้น · ทุ่น 4 จุด recolors ดอกไม้
+  - ช่องยืน `pods` เป็นกลุ่ม (`arena.userData.pods`): วงไม้+ขอบทอง+เลข; ซ่อนอัตโนมัติเมื่อมีคนยืน/แท่นยกทับ และซ่อนทั้งหมดตอนผลรางวัล
+  - `plankTexture` export ให้ `App.js` ทำแท่นไม้ยกสูง
+- **แท่นยกสูงรายคน (Rising Tiki Pillars)** (`App.js` `pillarFx`/`ensureArenaPillars`/`updateArenaPillars`): กลุ่ม body (แผ่นไม้) + cap ทอง + base skirt + band; สูง `0.34 + min(1.8, score*0.05)`, lerp; ยกตัวละครตาม; skip โหมด boss; reset ตอน `done`/เริ่มใหม่
+- **เอฟเฟกต์:** `word` event → ตัวอักษรลอย 3D `+N` (`spawnScoreFloat`, คะแนนจริงจาก `data.score`) + 💦 ที่ตัวอื่น; `char` ok → วง ripple ขาวทุก 3 ตัว; `updateFx` รองรับ `f.float`; `done`/reset ล้าง `lastWordScore`
+- **เลย์เอาต์ 12 คน (FFA):** `arenaPositions` เป็นตัว U 2 แถว (หน้า 6 z=1.8 x=−2.5..2.5; หลัง 6 z=−1.6 x=±2.8, ±1.7, ±0.6)
+- **HUD ฝั่งขวาโหมดปกติ:** `.game-side.normal-side` น้ำเงินสด `#2D5BFF` + จุด + เหลือง/ดำ, การ์ดคำครีมขอบดำมีลายจุดจาง + จำกัดความสูง, `.nw-*` ทั้งชุด; ผลรางวัล/ปุ่ม/ตารางเปลี่ยนเป็นฟ้า–เหลือง–ดำ; ลบพื้นม่วงในเกม (`body.game-portrait`, `body.boss-mode`, `.game-side`, `podiumLabelTexture`, `makeNumberSprite`)
+- **Lobby:** การ์ดชวนเพื่อน `.lp-invite` (รหัสห้อง + ปุ่มคัดลอก + สถานะคัดลอกแล้ว) แสดงในแท็บผู้เล่นเมื่อผู้เล่น < 4 คน (`screens.js` `lobbyHud`/`refreshLobbyHud`)
+- **Debug:** `__gameDebug` เพิ่ม `spawnFake`, `camera`; คง `bossObj` = `arena.getObjectByName('boss')`, `arenaCup`, `resultPodium` เดิม
+- **ตรวจแล้ว (Playwright 1440×900 + 390×844):** lobby/arena/float/golden/results 0 console errors; pillar y 0→~2.3; 12-player U-layout; boss result→lobby; `node --check` + `vite build` ผ่าน

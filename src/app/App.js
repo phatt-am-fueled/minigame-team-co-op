@@ -7,7 +7,7 @@ import { BOSS_TUNE } from '../minigame/boss/index.js';
 import {
   buildBooth, buildArena, buildLobby, PODS, BOSS_POS,
   LOBBY, READY_ZONE, SPAWN, inReadyZone, readyLaneOf, readyLaneSpot, readyZoneLayout, clampLobby, lobbySpawnSlot, animateLobbyLife, setReadyZoneEnergy,
-  rebuildLobbyModePanels, createResultPodium, layoutResultPodium,
+  rebuildLobbyModePanels, createResultPodium, layoutResultPodium, plankTexture,
 } from '../shared/game/world.js';
 import { ScreenManager, toast, confetti } from '../shared/ui/ui.js';
 import * as S from './screens.js';
@@ -2536,20 +2536,48 @@ function spawnBurst(worldPos, emoji, size = 1, opts = {}) {
     startScale: size,
   });
 }
+function spawnScoreFloat(worldPos, text) {
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 128;
+  const x = c.getContext('2d');
+  x.font = '900 78px ui-sans-serif, "Segoe UI", sans-serif';
+  x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.lineJoin = 'round';
+  x.lineWidth = 18; x.strokeStyle = '#0B0B12'; x.strokeText(text, 128, 66);
+  x.lineWidth = 8; x.strokeStyle = '#ffffff'; x.strokeText(text, 128, 66);
+  x.fillStyle = '#FFD600'; x.fillText(text, 128, 66);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, depthTest: false, fog: false }));
+  sp.position.copy(worldPos);
+  sp.scale.set(1.5, 0.75, 1);
+  sp.renderOrder = 20;
+  charHolder.add(sp);
+  activeFx.push({ sprite: sp, float: true, t: 0, dur: 1.05, rise: 1.5, startScale: 1.5 });
+}
 function updateFx(dt) {
   for (let i = activeFx.length - 1; i >= 0; i--) {
     const f = activeFx[i];
     f.t += dt;
     const k = Math.min(1, f.t / f.dur);
-    f.sprite.position.y += f.rise * dt * (1 - k * 0.6);
-    const sc = f.startScale * (1 + k * f.grow);
-    f.sprite.scale.set(sc, sc, 1);
-    f.sprite.material.opacity = k < 0.6 ? 1 : Math.max(0, 1 - (k - 0.6) / 0.4);
+    if (f.float) {
+      f.sprite.position.y += f.rise * dt * (1 - k * 0.55);
+      const pop = k < 0.18 ? 0.5 + 0.62 * (k / 0.18) : 1.12 - 0.12 * ((k - 0.18) / 0.82);
+      f.sprite.scale.set(f.startScale * pop, f.startScale * 0.5 * pop, 1);
+      f.sprite.material.opacity = k < 0.62 ? 1 : Math.max(0, 1 - (k - 0.62) / 0.38);
+    } else {
+      f.sprite.position.y += f.rise * dt * (1 - k * 0.6);
+      const sc = f.startScale * (1 + k * f.grow);
+      f.sprite.scale.set(sc, sc, 1);
+      f.sprite.material.opacity = k < 0.6 ? 1 : Math.max(0, 1 - (k - 0.6) / 0.4);
+    }
     if (f.spin) f.sprite.material.rotation = k * f.spin * Math.PI;
+    if (f.ring) { f.sprite.material.opacity = Math.max(0, (1 - k) * 0.85); }
     if (k >= 1) {
       charHolder.remove(f.sprite);
       if (f.sprite.material.map) f.sprite.material.map.dispose();
       f.sprite.material.dispose();
+      if (f.ring && f.sprite.geometry) f.sprite.geometry.dispose();
       activeFx.splice(i, 1);
     }
   }
@@ -2559,6 +2587,7 @@ function clearFx() {
     charHolder.remove(f.sprite);
     if (f.sprite.material.map) f.sprite.material.map.dispose();
     f.sprite.material.dispose();
+    if (f.ring && f.sprite.geometry) f.sprite.geometry.dispose();
   }
   activeFx.length = 0;
 }
@@ -2805,13 +2834,46 @@ function handleAttackEvent(ev, data) {
     return;
   }
   if (ev === 'word') {
-    if (data.id !== 'you') {
-      const o = playerObjs.get(data.id);
-      if (o) hopCharacter(o);
+    const o = playerObjs.get(data.id);
+    if (o) {
+      // คะแนนลอยเหนือหัว (+N): โหมดพิมพ์เร็วใช้ผลต่างคะแนนจริง, โหมดอื่นประมาณตามระดับคำ
+      let pts = 10;
+      if (typeof data.score === 'number') {
+        const prev = o.userData.lastWordScore;
+        pts = Math.max(1, data.score - (typeof prev === 'number' ? prev : data.score - String(data.word || '').length * 2));
+        o.userData.lastWordScore = data.score;
+      } else if (data.tier) {
+        pts = { easy: 10, medium: 15, hard: 20, elite: 25, boss: 30 }[data.tier] || 10;
+      }
+      spawnScoreFloat(new THREE.Vector3(o.position.x + 0.72, o.position.y + 3.15, o.position.z), '+' + pts);
+      if (data.id !== 'you') {
+        hopCharacter(o);
+        spawnBurst(new THREE.Vector3(o.position.x, o.position.y + 1.25, o.position.z), '💦', 0.8, { rise: 0.7, dur: 0.55, grow: 0.5 });
+      }
+    }
+    return;
+  }
+  if (ev === 'char' && data.ok) {
+    const o = playerObjs.get(data.id);
+    if (o) {
+      // วงแหวนฟองคลื่นขาวกระจายรอบฐานทุก 3 ตัวอักษร
+      o.userData.charsSinceFx = (o.userData.charsSinceFx || 0) + 1;
+      if (o.userData.charsSinceFx % 3 === 0) {
+        const mx = new THREE.Mesh(
+          new THREE.TorusGeometry(0.55, 0.07, 8, 30),
+          new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.85, depthWrite: false })
+        );
+        mx.rotation.x = Math.PI / 2;
+        mx.position.set(o.position.x, 0.14, o.position.z);
+        charHolder.add(mx);
+        activeFx.push({ sprite: mx, ring: true, t: 0, dur: 0.55, rise: 0.4, grow: 1.05, startScale: 1 });
+      }
     }
     return;
   }
   if (ev === 'done') {
+    for (const [, pillar] of pillarFx.pillars) pillar.userData.h = 0;   // เริ่มเกมใหม่ → แท่นคืนพื้น
+    for (const [, o] of playerObjs) o.userData.lastWordScore = 0;
     // ออนไลน์โหมดพิมพ์เร็วปกติ (หลายคน): ส่งผลของเราให้ server แล้วรอผลรวมจาก server
     if (round && round._net === 'normal-multi') {
       netLocalResults = data && data.results ? data.results : null;
@@ -3048,31 +3110,180 @@ function updateTierChipsUI() {
   root.querySelectorAll('.tier-card').forEach((b) => b.classList.toggle('sel', b.dataset.tier === selectedTier));
 }
 
-// ── จัดตำแหน่งตัวละครบนเวทีแนวตั้ง: team = คอลัมน์ซ้ายแดง/ขวาน้ำเงิน, FFA = 2 คอลัมน์กลางเวที ──
+// ── จัดตำแหน่งตัวละครบนเวทีแนวตั้ง: team = คอลัมน์ซ้ายแดง/ขวาน้ำเงิน, FFA = ครึ่งวงกลมสองแถวสับหว่าง (เกมโชว์) ──
 function arenaPositions(readyPlayers, variant, teams) {
   const map = {};
-  const COL_X = 2.15, Z_STEP = 3.3, Z_LIMIT = 6.8;
-  const spreadZ = (i, n) => {
-    if (n <= 1) return 0;
-    const step = Math.min(Z_STEP, (2 * Z_LIMIT) / (n - 1));
-    return (i - (n - 1) / 2) * step;
-  };
+  const spreadZ = (i, n) => n <= 1 ? 0 : (i - (n - 1) / 2) * Math.min(3.3, (2 * 6.5) / (n - 1));
   if (variant === 'team' && teams) {
     const place = (list, side) => {
-      list.forEach((p, i) => { map[p.id] = { x: side * COL_X, z: spreadZ(i, list.length) }; });
+      list.forEach((p, i) => { map[p.id] = { x: side * 2.15, z: spreadZ(i, list.length) }; });
     };
     place(readyPlayers.filter(p => teams[0].ids.includes(p.id)), -1);
     place(readyPlayers.filter(p => teams[1].ids.includes(p.id)), 1);
+  } else if (readyPlayers.length > 6) {
+    // U-shape สองแถวสับหว่าง: แถวหน้า 6 ช่องกลาง, แถวหลัง 6 ช่องกว้างขึ้น — กล้องเห็นทุกคน
+    readyPlayers.forEach((p, i) => {
+      if (i < 6) {
+        const xs = [-2.5, -1.5, -0.5, 0.5, 1.5, 2.5];
+        map[p.id] = { x: xs[i % 6], z: 1.8 };
+      } else {
+        const j = i - 6;
+        const xs = [-2.8, -1.7, -0.6, 0.6, 1.7, 2.8];
+        map[p.id] = { x: xs[(j + 3) % 6], z: -1.6 - Math.floor(j / 6) * 0.2 };
+      }
+    });
   } else {
     const n = readyPlayers.length;
     const rows = Math.ceil(n / 2);
-    // เรียงสลับซ้าย-ขวา: คู่ที่ i อยู่แถว floor(i/2), คอลัมน์ i%2
     readyPlayers.forEach((p, i) => {
       const row = Math.floor(i / 2), col = i % 2;
-      map[p.id] = { x: col === 0 ? -COL_X : COL_X, z: spreadZ(row, rows) };
+      map[p.id] = { x: col === 0 ? -2.6 : 2.6, z: spreadZ(row, rows) };
     });
   }
   return map;
+}
+
+// ── เเท่นไม้ยกสูงแต่ละช่อง (เกมโชว์แบบ Rising Pillars): คะแนนยิ่งเยอะแท่นยิ่งสูง ──
+// ── แท่นไม้ยกสูงรายคน (Rising Tiki Pillars): แท่นไม้กระดาน + ขอบทอง + ฐานไม้เข้ม — สูงตามคะแนน ──
+const pillarFx = { pillars: new Map(), mats: null };
+const PILLAR_W = 2.3, PILLAR_CAP = 0.14;
+function ensurePillarMats() {
+  if (pillarFx.mats) return pillarFx.mats;
+  const tex = plankTexture();
+  tex.repeat.set(1, 1);
+  pillarFx.mats = {
+    body: new THREE.MeshStandardMaterial({ color: '#e3bd8a', roughness: 0.65, map: tex }),
+    cap: new THREE.MeshStandardMaterial({ color: '#ffd257', roughness: 0.35, metalness: 0.25, emissive: '#ffb01f', emissiveIntensity: 0.35 }),
+    skirt: new THREE.MeshStandardMaterial({ color: '#7a5230', roughness: 0.8 }),
+    band: new THREE.MeshStandardMaterial({ color: '#f7e0b0', roughness: 0.7, emissive: '#ffcf7a', emissiveIntensity: 0.12 }),
+  };
+  return pillarFx.mats;
+}
+function ensureArenaPillars() {
+  const mats = ensurePillarMats();
+  for (const [id, obj] of playerObjs) {
+    if (!pillarFx.pillars.has(id)) {
+      const grp = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.BoxGeometry(PILLAR_W, 1, PILLAR_W), mats.body);
+      body.castShadow = true; body.receiveShadow = true;
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(PILLAR_W + 0.14, PILLAR_CAP, PILLAR_W + 0.14), mats.cap);
+      cap.castShadow = true;
+      const skirt = new THREE.Mesh(new THREE.BoxGeometry(PILLAR_W + 0.2, 0.2, PILLAR_W + 0.2), mats.skirt);
+      skirt.receiveShadow = true;
+      const band = new THREE.Mesh(new THREE.BoxGeometry(PILLAR_W + 0.04, 0.09, PILLAR_W + 0.04), mats.band);
+      grp.add(body, cap, skirt, band);
+      grp.userData = { h: 0, body, cap, skirt, band };
+      grp.position.set(obj.position.x, 0, obj.position.z);
+      grp.visible = false;
+      arena.add(grp);
+      pillarFx.pillars.set(id, grp);
+    }
+  }
+  // ล้างแท่นของผู้เล่นที่ออกจากห้อง
+  for (const [id, pillar] of [...pillarFx.pillars]) {
+    if (!playerObjs.has(id)) { arena.remove(pillar); pillarFx.pillars.delete(id); }
+  }
+}
+function updateArenaPillars(dt) {
+  if (!arena.visible || phase !== 'game' || !round) return;
+  const boss = round.kind === 'boss';
+  ensureArenaPillars();
+  const playing = !boss && round.state === 'playing' && gameState !== 'done' && arenaCamMode !== 'results';
+  for (const [id, pillar] of pillarFx.pillars) {
+    const obj = playerObjs.get(id);
+    const score = playing && obj && obj.visible && round.stats && round.stats[id] ? round.stats[id].score : 0;
+    const target = boss ? 0 : (score > 0 ? 0.34 + Math.min(1.8, score * 0.05) : 0);
+    const cur = pillar.userData.h || 0;
+    const next = cur + (target - cur) * Math.min(1, dt * 7);
+    pillar.userData.h = next;
+    if (next < 0.04) {
+      if (pillar.visible) pillar.visible = false;
+      continue;
+    }
+    pillar.visible = true;
+    if (playing && obj && obj.visible) pillar.position.set(obj.position.x, 0, obj.position.z);
+    const u = pillar.userData;
+    u.body.scale.y = next;
+    u.body.position.y = next / 2;
+    u.cap.position.y = next + PILLAR_CAP / 2;
+    u.skirt.position.y = 0.1;
+    u.band.position.y = Math.max(0.2, next * 0.58);
+    if (playing && obj && obj.visible) {
+      const y = 0.02 + next + PILLAR_CAP;
+      obj.position.y = y;
+      setBaseY(obj, y);
+    }
+  }
+  // ซ่อนวงช่องยืน (medallion) ที่อยู่ใต้ตัวละคร/แท่นยก
+  const pods = arena.userData.pods || [];
+  for (const pod of pods) {
+    if (arenaCamMode === 'results') { if (pod.visible) pod.visible = false; continue; }
+    let hide = false;
+    for (const [, o] of playerObjs) {
+      if (!o.visible || o.userData.ghost) continue;
+      if (Math.hypot(o.position.x - pod.position.x, o.position.z - pod.position.z) < 1.62) { hide = true; break; }
+    }
+    if (!hide) {
+      for (const [, p] of pillarFx.pillars) {
+        if (p.visible && Math.hypot(p.position.x - pod.position.x, p.position.z - pod.position.z) < 1.9) { hide = true; break; }
+      }
+    }
+    pod.visible = !hide;
+  }
+}
+
+// ── อารมณ์เวที: Golden Hour + คลื่นเร็วใน 10 วิท้าย (Final Rush) ──
+const arenaMood = { k: 0, applied: false };
+const MOOD = {
+  sun: new THREE.Color('#fff1cf'), sunHot: new THREE.Color('#ff9a45'),
+  hemiSky: new THREE.Color('#dff4ff'), hemiSkyHot: new THREE.Color('#ffd39a'),
+  hemiGround: new THREE.Color('#ffe3a8'), hemiGroundHot: new THREE.Color('#ffb27a'),
+  amb: new THREE.Color('#fff6e6'), ambHot: new THREE.Color('#ffe0b0'),
+  fog: new THREE.Color('#cfeeff'), fogHot: new THREE.Color('#ffd6a6'),
+  waterEm: new THREE.Color('#000000'), waterEmHot: new THREE.Color('#ff9c4a'),
+  sky: new THREE.Color('#ffffff'), skyHot: new THREE.Color('#ffe0b8'),
+};
+function applyArenaMood(k) {
+  const e = k * k * (3 - 2 * k);
+  sun.color.copy(MOOD.sun).lerp(MOOD.sunHot, e);
+  sun.intensity = 3.0 + 0.45 * e;
+  hemi.color.copy(MOOD.hemiSky).lerp(MOOD.hemiSkyHot, e);
+  hemi.groundColor.copy(MOOD.hemiGround).lerp(MOOD.hemiGroundHot, e);
+  ambient.color.copy(MOOD.amb).lerp(MOOD.ambHot, e);
+  scene.fog.color.copy(MOOD.fog).lerp(MOOD.fogHot, e);
+  renderer.toneMappingExposure = 1.14 - 0.05 * e;
+  const w = arena.userData.water;
+  if (w && w.mat) {
+    w.mat.emissive.copy(MOOD.waterEm).lerp(MOOD.waterEmHot, e);
+    w.mat.emissiveIntensity = 0.24 * e;
+  }
+  const back = arena.getObjectByName('arenaBackdrop');
+  if (back && back.material) back.material.color.copy(MOOD.sky).lerp(MOOD.skyHot, e);
+  arenaMood.applied = k > 0.002;
+}
+function updateArenaLife(t, dt) {
+  if (!arena.visible || phase !== 'game' || arenaCamMode === 'results') {
+    if (arenaMood.applied) { arenaMood.k = 0; applyArenaMood(0); }
+    return;
+  }
+  const w = arena.userData.water;
+  const canRush = phase === 'game' && round && round.kind !== 'boss' && round.state === 'playing' && gameState !== 'done' && (round.duration || 0) >= 12 && round.timeLeft != null && round.timeLeft > 0 && round.timeLeft <= 10;
+  arenaMood.k += ((canRush ? 1 : 0) - arenaMood.k) * Math.min(1, dt * (canRush ? 2.4 : 4.5));
+  let k = arenaMood.k;
+  if (Math.abs(k - (canRush ? 1 : 0)) < 0.001) { k = canRush ? 1 : 0; arenaMood.k = k; }
+  applyArenaMood(k);
+  if (w && w.tex) {
+    w.tex.offset.y = (w.tex.offset.y + dt * (0.035 + k * 0.17)) % 1;
+    w.tex.offset.x = Math.sin(t * (0.35 + k * 1.6)) * (0.025 + k * 0.035);
+  }
+  const foams = arena.userData.foams || [];
+  for (const f of foams) {
+    const u = f.userData;
+    f.material.opacity = Math.max(0, u.baseOpacity + Math.sin(t * (1.5 + k * 5) + u.phase) * u.opAmp);
+    f.position.x = u.baseX + Math.sin(t * (0.7 + k * 1.4) + u.phase) * 0.35;
+  }
+  // ต้นปาล์ม/ธงตุงตุง/โคมไฟ ในฉากขยับแบบเดียวกับ lobby
+  animateLobbyLife(arena, t, dt);
 }
 
 // ── ตำแหน่งผู้เล่นโหมด Fight Boss: ฝั่งซ้าย x=-2.9 (หลบ) / ฝั่งขวา x=+2.9 (โจมตี) z ∈ [-6.2, -0.6] ──
@@ -3169,6 +3380,7 @@ function beginGame(opts = {}) {
   }
 
   ghostCount = 0;
+  for (const [, pillar] of pillarFx.pillars) pillar.userData.h = 0;
   clearFx();
   for (const [, obj] of playerObjs) resetCharacterState(obj);
   phase = 'game';
@@ -3299,6 +3511,8 @@ function animate() {
     applyBoothUserView();
   }
   if (booth.visible) animateLobbyLife(booth, t, dt);
+  if (arena.visible) updateArenaPillars(dt);
+  updateArenaLife(t, dt);
 
   if (phase === 'lobby') {
     // fly-in: กล้องเริ่มสูง/ไกล/กว้าง แล้วบินลงหาดเข้าสู่มุมไอโซเมตริก (ค้างไว้จนจบ intro)
@@ -3507,6 +3721,7 @@ animate();
 // debug hook
 window.__gameDebug = {
   get phase() { return phase; },
+  get camera() { return perspCam; },
   get players() { return players; },
   get round() { return round; },
   get me() { return me; },
@@ -3532,6 +3747,16 @@ window.__gameDebug = {
   get camTarget() { return { x: CAM.target.x, z: CAM.target.z }; },
   get camZoom() { return CAM.zoom; },
   setPhase: (p) => { phase = p; },
+  // debug/test: เพิ่มผู้เล่นปลอมผ่านเส้นทางเดียวกับผู้เล่นจริง (upsertPlayer) เพื่อตรวจเลย์เอาต์ 12 คน
+  spawnFake: (n = 11) => {
+    for (let i = 0; i < n; i++) {
+      const id = 'fb' + (players.length + i);
+      players.push({ id, pid: null, name: 'Bot' + (i + 1), emoji: '🐱', color: '#ff8fae', faceTint: '#ffffff', host: false, ready: true, team: 'A', isBot: false, pos: { x: 0, z: 2 }, tx: 0, tz: 0, trot: 0 });
+      upsertPlayer(players[players.length - 1], { x: 0, y: 0.02, z: 2 });
+    }
+    if (sm.current === 'lobby') S.refreshLobbyHud(sm.root.firstChild, lobbyHudArgs());
+    return players.length;
+  },
   get settings() { return { ...settings }; },
   get selectedTier() { return selectedTier; },
   selectTier: (id) => selectTier(id),

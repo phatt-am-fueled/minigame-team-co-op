@@ -422,7 +422,36 @@ export function lobbyHud({ players, room, me, myReady = false, teamMode = false,
   const teamTitle = el('div', 'team-title');
   teamTitle.append(el('span', 'tt-main', 'ผู้เล่น'), el('span', 'tt-ready', 'พร้อม 0/0'));
   const rowsWrap = el('div', 'team-rows');
-  panePlayers.append(teamTitle, rowsWrap);
+  // การ์ดชวนเพื่อน: รหัสห้อง + ปุ่มคัดลอก (โชว์เมื่อผู้เล่น < 4 คน)
+  const invite = el('div', 'lp-invite');
+  invite.append(el('div', 'lp-invite-ico', '📣'));
+  const invTxt = el('div', 'lp-invite-txt');
+  invTxt.append(el('div', 'lp-invite-title', 'ชวนเพื่อนมาเล่นด้วยกัน'), el('div', 'lp-invite-sub', 'ส่งรหัสห้องนี้ให้เพื่อน · รองรับสูงสุด 12 คน'));
+  const codeBtn = el('button', 'lp-invite-code', '#' + room);
+  codeBtn.type = 'button';
+  codeBtn.title = 'คัดลอกรหัสห้อง';
+  let codeTimer = 0;
+  codeBtn.addEventListener('click', async () => {
+    const txt = '#' + room;
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) await navigator.clipboard.writeText(txt);
+      else {
+        const ta = document.createElement('textarea');
+        ta.value = txt; ta.style.position = 'fixed'; ta.style.opacity = '0';
+        document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove();
+      }
+      codeBtn.textContent = 'คัดลอกแล้ว ✓';
+      codeBtn.classList.add('copied');
+    } catch {
+      codeBtn.textContent = '#' + room;
+    }
+    clearTimeout(codeTimer);
+    codeTimer = setTimeout(() => { codeBtn.textContent = '#' + room; codeBtn.classList.remove('copied'); }, 1500);
+  });
+  invite.append(invTxt, codeBtn);
+  invite.hidden = players.length >= 4;
+  panePlayers.append(teamTitle, rowsWrap, invite);
+  root._inviteCard = invite;
   const rulesPane = el('div', 'lp-info-pane lp-info-rules');
   rulesPane.hidden = true;
   const rulesUl = el('ul', 'lp-rules');
@@ -585,6 +614,7 @@ export function refreshLobbyHud(hud, { me, players, myReady = false, teamMode = 
   if (mode) refreshLobbyModeInfo(hud, mode, settings);
   const team = hud._teamList;
   if (team) appendTeamRows(team, players, teamMode, bossMode);
+  if (hud._inviteCard) hud._inviteCard.hidden = players.length >= 4;
   if (hud._playersTabCount) {
     const shown = players.filter((p) => !p.isBot).length;
     const txt = shown + '/12';
