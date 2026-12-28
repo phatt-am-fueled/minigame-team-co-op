@@ -209,3 +209,33 @@ client (src/shared/net/partyClient.js)               worker (server/index.js)
 - `screens.js` เป็น DOM string/imperative ทั้งหมด (ไม่ใช้ framework) — รักษารูปแบบเดิม
 - โหมด `team`/`attack` ใช้ engine ร่วมกัน (`AttackRound`) ต่างกันที่ `teams` และ `rule`
 - ยังไม่มี unit test อัตโนมัติ — ใช้ checklist ใน `CONTRIBUTING.md` + `__gameDebug`
+
+## 10. บันทึกการเปลี่ยนแปลงล่าสุด (PR #4 — สาขา `feat/mobile-ux-game-hud-mr`)
+
+- **เวทีพิมพ์เร็วธีม "เกาะกลางน้ำสไตล์เกมโชว์"** (`world.js` `buildArena`, 2026-12-28):
+  - ทะเลลากูน `waveTexture()` + เลื่อน offset ในเกม (คลื่นเร่ง + โทน Golden Hour ใน 10 วิท้ายผ่าน `updateArenaLife`/`applyArenaMood`) · diamond grid จาง · โฟมวนรอบดาดฟ้า 3 ชั้น (`foamCollarMesh`, ใช้ `isShoreFoam` ของ `animateLobbyLife`)
+  - ฉากหลังขอบฟ้า painterly `arenaSkyTexture()` บนระนาบ `arenaBackdrop` (z=−64) + `addCloud` · เกาะไกลทรายโค้ง+เนินหญ้า+ปาล์ม 5 ต้น+ร่ม+เซิร์ฟบอร์ด+บอล+โฟม (`arenaFarShore`) · `addIsland` 2 เกาะ · `addBunting`
+  - ซุ้มทิกิไม้ไผ่ 4 มุม `addTikiHut` (เสา/ระเบียง/หลังคาจาก 2 ชั้น/โคม/ป้าย) + สะพานไม้สั้น · ทุ่น 4 จุด recolors ดอกไม้
+  - ช่องยืน `pods` เป็นกลุ่ม (`arena.userData.pods`): วงไม้+ขอบทอง+เลข; ซ่อนอัตโนมัติเมื่อมีคนยืน/แท่นยกทับ และซ่อนทั้งหมดตอนผลรางวัล
+  - `plankTexture` export ให้ `App.js` ทำแท่นไม้ยกสูง
+- **แท่นยกสูงรายคน (Rising Tiki Pillars)** (`App.js` `pillarFx`/`ensureArenaPillars`/`updateArenaPillars`): กลุ่ม body (แผ่นไม้) + cap ทอง + base skirt + band; สูง `0.34 + min(1.8, score*0.05)`, lerp; ยกตัวละครตาม; skip โหมด boss; reset ตอน `done`/เริ่มใหม่
+- **เอฟเฟกต์:** `word` event → ตัวอักษรลอย 3D `+N` (`spawnScoreFloat`, คะแนนจริงจาก `data.score`) + 💦 ที่ตัวอื่น; `char` ok → วง ripple ขาวทุก 3 ตัว; `updateFx` รองรับ `f.float`; `done`/reset ล้าง `lastWordScore`
+- **เลย์เอาต์ 12 คน (FFA):** `arenaPositions` เป็นตัว U 2 แถว (หน้า 6 z=1.8 x=−2.5..2.5; หลัง 6 z=−1.6 x=±2.8, ±1.7, ±0.6)
+- **HUD ฝั่งขวาโหมดปกติ:** `.game-side.normal-side` น้ำเงินสด `#2D5BFF` + จุด + เหลือง/ดำ, การ์ดคำครีมขอบดำมีลายจุดจาง + จำกัดความสูง, `.nw-*` ทั้งชุด; ผลรางวัล/ปุ่ม/ตารางเปลี่ยนเป็นฟ้า–เหลือง–ดำ; ลบพื้นม่วงในเกม (`body.game-portrait`, `body.boss-mode`, `.game-side`, `podiumLabelTexture`, `makeNumberSprite`)
+- **Lobby:** การ์ดชวนเพื่อน `.lp-invite` (รหัสห้อง + ปุ่มคัดลอก + สถานะคัดลอกแล้ว) แสดงในแท็บผู้เล่นเมื่อผู้เล่น < 4 คน (`screens.js` `lobbyHud`/`refreshLobbyHud`)
+- **Debug:** `__gameDebug` เพิ่ม `spawnFake`, `camera`; คง `bossObj` = `arena.getObjectByName('boss')`, `arenaCup`, `resultPodium` เดิม
+- **ตรวจแล้ว (Playwright 1440×900 + 390×844):** lobby/arena/float/golden/results 0 console errors; pillar y 0→~2.3; 12-player U-layout; boss result→lobby; `node --check` + `vite build` ผ่าน
+- **Fight Boss redesign — Kraken King + โซนหลบกว้าง/กระดานไม้ + ตัดดาดฟ้าหลักออก** (`world.js`, `boss/index.js`, `App.js`, `screens.js`, `style.css`, `character3d.js`):
+  - **บอส:** เปลี่ยนเป็น "จอมมารทะเล | Kraken King" (เขียวทะเล #0f7f8c / ปะการัง #ff6255 / ทอง) + ฉากเกาะโขดหิน/โทเท็มทิกิ/คบเพลิง/ธงตุงตุง/ทุ่น (`buildBossStage`, ซ่อนยกเว้นโหมด boss); คงชื่อ object `boss` และ `BOSS_POS` เดิม
+  - **โซนหลบ = กระดานไม้ตัดขนาดเท่าพื้นที่หลบ:** `BOSS_ZONE = { x0:-4.85, x1:0.45, z0:-6.85, z1:-3.15 }` → สี่เหลี่ยมผืนผ้าแนวกว้าง 5.3 × 3.7 (อัตราส่วน ≈ 1.43:1) ใช้ร่วมกับ `BOSS_TUNE` (`leftZoneXMin/XMax/ZMin/ZMax`); `plankBoard()` สร้างกระดาน plank ยกขอบหนา 0.032 + กรอบไม้เข้ม 4 ด้าน + เส้นสีในกรอบ + หมุดมุม (โซนหลบ: เส้นทอง+หมุดทอง 4 มุม; แท่นทีมโจมตี: เส้นส้มปะการัง) + โฟมคลื่น 2 ชั้นรอบกระดาน; ลาย plank ต่อเนื่องกับดาดฟ้าหลักเป๊ะ (`repeat=(w·5/ARENA.w, d·3/ARENA.d)`, `offset=((x0+ARENA.w/2)/ARENA.w·5, 1.5−3·z1/ARENA.d)`)
+  - **ตัดดาดฟ้าหลักในโหมดบอส:** `buildArena` รวมดาดฟ้า/ราว/เส้น/โพเดียมช่อง/สะพาน/ต้นไม้/โฟม$ในกลุ่ม `arenaDeck` (`arena.userData.deck`); `beginGame` ตั้ง `arenaDeck.visible = variant !== 'boss'` → โหมดบอสเหลือแค่กระดานไม้โซนหลบ (ตัดเท่าพื้นที่หลบ) + `BOSS_ATTACK_BOARD = { x0:1.5, x1:4.4, z0:-6.9, z1:-0.9 }` (แท่นไม้ 2.9×6.0 ให้ทีมโจมตีฝั่งขวายืน) ลอยบนลากูน; `resetBossState` คืนดาดฟ้า; ผลรางวัลโหมดบอส (ชนะ) คืน `arenaDeck` ให้โพเดียม (ฐานโพเดียมเปลี่ยนเป็นกรมท่า `#0b3b63`); `bossStagePoints` ใช้ขอบกระดานทั้งสองเป็นกรอบกล้อง (เลื่อนเข้าใกล้ฉากขึ้น)
+  - **ท่าโจมตีปรับให้เข้ากับโซนกว้าง:** `leftMoveSpeed 5.6`; laser `laserTelegraph 0.85 / laserDuration 1.2 / laserHitHalf 0.45` แถบกว้าง 0.9 ตรง hitbox แนวนอน 34% / แนวตั้ง 66% (เว้นระยะ ≥1.0 จากขอบโซนทั้งสองฝั่ง); bomb `bombTelegraph 1.2 / r 1.3`; bullet = salvo ได้ถึง 3 นัด (`pat.shots`, `r 0.95`, `bulletDuration 0.35`) ยิงเป้าหลัก + สองข้างซิกแซก; wave กว้างทั้งโซน `x0/x1 = โซน ± waveMarginX 0.65` กลิ้ง z −8.0→−2.0 (`waveSpeed 6.8, waveHitDepth 0.5, waveClearHeight 0.6, waveDmg 30, waveTelegraph 1.2`)
+  - **บอทหลบ:** `_bestEscape(pos, circles)` สุ่ม 32 จุดรอบตัวเลือกที่ห่างจากวงอันตราย + ระยะเดิน; ใช้กับ bomb/bullet; laser เลื่อน 1.1 พ้นแนวลำแสง; wave กระโดดข้าม (84% สำเร็จ, panic 12%)
+  - **jump:** `hopCharacter vy = 10.6` จุดสูงสุด ≈2.16 (`HOP_H`), ลอยเหนือ `waveClearHeight` ≈0.69 วิ → กระโดดข้ามคลื่นได้
+  - **มุมมอง/กล้อง:** `bossStagePoints` ครอบคลุมโซน 3×3 + ขอบคลื่น + คอลัมน์ฝั่งขวา (x 2.38/3.42, z −6.1..−1.3) + บอส/คบเพลิง/โทเท็ม; `fitPoints` เพิ่มการเลื่อนกล้อง+เป้าหมายให้กรอบจุดอยู่กลางแถบว่างจริง (margin `t/b/l/r`) และ `zoom × 0.78`; `bossViewMargins` อ่านตำแหน่ง HUD จริง (ซ้าย: top+alert+feed, ขวา: top)
+  - **HUD/การ์ดภารกิจใหม่ (โทนเดียวกับเกม — กระดานงานเหลืองปิดมุม + ตาราง blueprint จาง + เส้นประ):** การ์ดภารกิจทุกชนิด (`buildBossMissionWidget`: type/math/sequence/collect/quiz) + ทีมควิซ (`mis.board`: กติกา 3 บรรทัด + ตัวเลือกพร้อมมิเตอร์โหวต `--m` + จุดผู้เล่น `.qz-dots` แทนชื่อ) + cooldown; **ไม่แสดงชื่อผู้เล่น** ในแผงขวา/แผงซ้าย/กล่องเตือน — ใช้ชิปโพเดียมรูปย่อ (`.pod-row .pod-mini`) และชิปสถานะหลบ (`.chip.chip-mini` รูปย่อ+สถานะ) แทน; สถานะเด็กหลบใน watch-mode ย้ายไป HUD ฝั่งซ้าย
+  - **กล่องเตือน/คลื่น:** `.alert-warn.is-wave` (`.alert-firing`), ข้อความ wave ระบุ "กว้างทั้งโซน/กระโดดข้าม"; ยกเลิก toast กลางจอตอน boss telegraph/attack (บังฉากหลบ), ใช้ flash screen + กล่องเตือนแทน
+  - **การ์ดโจทย์ math:** แก้บั๊กตัวอักษร `<i>?</i>` โผล่เป็นข้อความ (สร้าง element `<i>` จริง)
+  - **Debug:** `__gameDebug.bossZoneSnap` (ตรวจ plank/bossStage) และ `bossSnap` เดิม
+  - **ตรวจแล้ว:** `bosswave.cjs` (เดสก์ท็อป+มือถือ: กระโดดข้ามคลื่น/ไม่กระโดดโดน/เดินเต็มโซน x −4.85..0.45 z −6.85..−3.15), `bosswide.cjs` (laser แนวนอน/ตั้ง, bomb, bullet salvo + สุ่ม 9 ท่า บอทหลบได้), `bossui4.cjs` (การ์ด math/ทีมควิซ+โหวต/จุด), `test-full4.cjs` (solo right flow→results→again→lobby + home), `test-12p.cjs` (12p U-layout) — 0 console errors; `node --check` + `vite build` ผ่าน
+

@@ -581,7 +581,7 @@ export function hopCharacter(group, airFactor = 0) {
   if (group.userData.ghost) return;
   const h = group.userData.hop;
   if (h.y > 0.001 || h.vy !== 0) return;
-  h.vy = 7.5;
+  h.vy = 10.6;  // กระโดดสูงขึ้น (apex ≈ 2.16) — ใช้ข้ามคลื่นบอส + เล่นล้อบบี้สนุกขึ้น
   group.userData.airFactor = airFactor;
 }
 
@@ -597,8 +597,8 @@ export function tickCharacter(group, t, dt) {
   if (w.moving) w.sinT += dt * 14;
 
   // ── ฟิสิกส์กระโดด: gravity จริง + squash/stretch ──
-  // apex = vy0²/2g = 7.5²/52 ≈ 1.08 (chibi hop กำลังดี)
-  const HOP_H = 1.08;
+  // apex = vy0²/2g = 10.6²/52 ≈ 2.16 (เพิ่มความสูงสำหรับกระโดดข้ามคลื่นบอส)
+  const HOP_H = 2.16;
   const hop = u.hop;
   let sy = 1, sxz = 1;
   if (hop.vy !== 0 || hop.y > 0) {

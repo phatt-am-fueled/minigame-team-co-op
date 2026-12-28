@@ -5,9 +5,9 @@ import { createCharacter, tickCharacter, hopCharacter, setBaseY, setHostCrown, s
 import { createRound } from '../minigame/registry.js';
 import { BOSS_TUNE } from '../minigame/boss/index.js';
 import {
-  buildBooth, buildArena, buildLobby, PODS, BOSS_POS,
+  buildBooth, buildArena, buildLobby, PODS, BOSS_POS, BOSS_ZONE, BOSS_ATTACK_BOARD,
   LOBBY, READY_ZONE, SPAWN, inReadyZone, readyLaneOf, readyLaneSpot, readyZoneLayout, clampLobby, lobbySpawnSlot, animateLobbyLife, setReadyZoneEnergy,
-  rebuildLobbyModePanels, createResultPodium, layoutResultPodium,
+  rebuildLobbyModePanels, createResultPodium, layoutResultPodium, plankTexture,
 } from '../shared/game/world.js';
 import { ScreenManager, toast, confetti } from '../shared/ui/ui.js';
 import * as S from './screens.js';
@@ -254,12 +254,24 @@ scene.add(fill);
 const booth = buildBooth();
 const lobbyWorld = buildLobby();
 const arena = buildArena();
+const arenaDeck = arena.userData.deck;   // ดาดฟ้าหลัก (โหมดพิมพ์เร็ว) — โหมดบอสซ่อน แล้วใช้กระดานไม้ตัดขนาด = โซนหลบแทน
 const resultPodium = createResultPodium();
 arena.add(resultPodium);
 const arenaCup = arena.getObjectByName('arenaCup');
 const bossObj = arena.getObjectByName('boss');   // บอสโหมด Fight Boss (ซ่อนไว้ ยกเว้นโหมด boss)
+const bossStage = arena.getObjectByName('bossStage');   // ฉากประชันจอมมารทะเล (โขดหิน/โทเท็ม/คบเพลิง) โชว์เฉพาะโหมด boss
+const bossWave = arena.getObjectByName('bossWave');     // คลื่นยักษ์ของบอส (เลื่อน z ตาม atkPattern)
+const bossMarks = arena.getObjectByName('bossMarks');   // กลุ่มจุดเตือนเลเซอร์/ระเบิด/กระสุนบนพื้น
+const bossLaser = arena.getObjectByName('bossLaser');
+const bossBomb = arena.getObjectByName('bossBomb');
+const bossBombFill = arena.getObjectByName('bossBombFill');
+const bossBulletsG = arena.getObjectByName('bossBullets');   // กลุ่มวงกระสุน salvo (3 นัด)
 const bossFx = { hitT: 0, windT: 0, lungeT: 0, dieT: 0, celebrate: false };
 function resetBossState() {
+  if (arenaDeck) arenaDeck.visible = true;
+  if (bossStage) bossStage.visible = false;
+  if (bossWave) bossWave.visible = false;
+  if (bossMarks) bossMarks.visible = false;
   if (bossObj) {
     bossObj.visible = false;
     bossObj.position.set(BOSS_POS.x, BOSS_POS.y, BOSS_POS.z);
@@ -560,7 +572,7 @@ function stageMetrics() {
     }
     const mobile = w <= 820;
     if (mobile) {
-      const sh = Math.round(h * 0.36);
+      const sh = Math.round(h * 0.42);
       return { w, h, sw: w, sh, mobile: true, inGame: true, hasSide: false, boss: true, split: false, aspect: Math.max(0.2, w / Math.max(1, sh)) };
     }
     return { w, h, sw: w, sh: h, mobile: false, inGame: true, hasSide: false, boss: true, split: true, aspect: Math.max(0.2, (w / 2) / Math.max(1, h)) };
@@ -580,7 +592,8 @@ function applyViewport() {
   const m = stageMetrics();
   if (phase === 'lobby') document.documentElement.style.setProperty('--panel-w', lobbyPanelW(m.w) + 'px');
   else document.documentElement.style.removeProperty('--panel-w');
-  if ((phase === 'lobby' || phase === 'customize') && isMobilePortrait()) document.documentElement.style.setProperty('--stage-h', m.sh + 'px');
+  const bossMobile = isBossRound() && m.mobile && gameState !== 'done';
+  if ((phase === 'lobby' || phase === 'customize' || bossMobile) && isMobilePortrait()) document.documentElement.style.setProperty('--stage-h', m.sh + 'px');
   else document.documentElement.style.removeProperty('--stage-h');
   renderer.setScissorTest(false);
   renderer.setSize(m.sw, m.sh);
@@ -618,50 +631,92 @@ function fitPoints(cam, p, tg, pts, aspect, margins, fov = 40) {
   const u = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]];
   const tan = Math.tan((fov * Math.PI) / 360);
   const ml = margins.l || 0.025, mr = margins.r || 0.025, mt = margins.t || 0.05, mb = margins.b || 0.05;
-  let zmax = 9;
+  // ขอบเขต NDC ที่มองเห็นได้จริง (เผื่อขอบบน/ล่างไม่เท่ากัน — HUD บังคนละส่วน)
+  const xL = -(1 - 2 * ml), xR = 1 - 2 * mr;
+  const yB = -(1 - 2 * mb), yT = 1 - 2 * mt;
+  const proj = [];
   for (const pt of pts) {
     const dx = pt[0] - p[0], dy = pt[1] - p[1], dz = pt[2] - p[2];
     const z = dx * f[0] + dy * f[1] + dz * f[2];
     if (z <= 0.05) continue;
     const ux = (dx * r[0] + dy * r[1] + dz * r[2]) / (z * tan * aspect);
     const uy = (dx * u[0] + dy * u[1] + dz * u[2]) / (z * tan);
-    const bx = ux > 0 ? (1 - 2 * mr) / ux : ux < 0 ? (1 - 2 * ml) / (-ux) : 9;
-    const bt = uy > 0 ? (1 - 2 * mt) / uy : uy < 0 ? (1 - 2 * mb) / (-uy) : 9;
-    zmax = Math.min(zmax, bx, bt);
+    proj.push([ux, uy]);
+  }
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  for (const [ux, uy] of proj) {
+    if (ux < minX) minX = ux; if (ux > maxX) maxX = ux;
+    if (uy < minY) minY = uy; if (uy > maxY) maxY = uy;
+  }
+  // คำนวณ zoom จาก "ช่วง" ของกรอบจุดเทียบกับช่วงแถบที่ว่าง (ไม่ใช่เทียบจุดกับศูนย์กลาง) → ใช้พื้นที่จอเต็มที่
+  let zoom = 1;
+  if (proj.length) {
+    const zx = (xR - xL) / Math.max(0.04, maxX - minX);
+    const zy = (yT - yB) / Math.max(0.04, maxY - minY);
+    zoom = Math.min(zx, zy);
+  }
+  zoom = Math.max(0.35, Math.min(2.6, zoom * 0.78));   // เว้นระยะขอบให้ฉากหายใจ (ไม่ชิดขอบ/ตัวใหญ่เกิน)
+  // เลื่อนกล้อง+เป้าหมายตามแนว right/up ให้กรอบจุดอยู่กลางแถบที่ว่างจริง
+  let px = p[0], py = p[1], pz = p[2], tx = tg[0], ty = tg[1], tz = tg[2];
+  if (proj.length) {
+    const dxWant = (xL + xR) / 2 - ((minX + maxX) / 2) * zoom;
+    const dyWant = (yB + yT) / 2 - ((minY + maxY) / 2) * zoom;
+    const zRef = Math.max(1, (tg[0] - p[0]) * f[0] + (tg[1] - p[1]) * f[1] + (tg[2] - p[2]) * f[2]);
+    const dR = -dxWant * zRef * tan * aspect / zoom;
+    const dU = -dyWant * zRef * tan / zoom;
+    const shift = [r[0] * dR + u[0] * dU, r[1] * dR + u[1] * dU, r[2] * dR + u[2] * dU];
+    px += shift[0]; py += shift[1]; pz += shift[2];
+    tx += shift[0]; ty += shift[1]; tz += shift[2];
   }
   cam.fov = fov;
   cam.aspect = aspect;
-  cam.position.set(p[0], p[1], p[2]);
-  cam.zoom = Math.max(0.35, Math.min(2.6, zmax));
+  cam.position.set(px, py, pz);
+  cam.zoom = zoom;
   cam.updateProjectionMatrix();
-  cam.lookAt(tg[0], tg[1], tg[2]);
+  cam.lookAt(tx, ty, tz);
   return cam.zoom;
 }
 function bossStagePoints() {
   const pts = [];
-  // คอลัมน์ผู้เล่นซ้าย/ขวา (z อยู่ในช่วง [-6.2, -0.6])
-  for (const x of [-2.9, 2.9]) for (const z of [-6.2, -3.4, -0.6]) { pts.push([x, 0.05, z], [x, 3.3, z]); }
-  // พื้นเวทีช่วงหลัง + ขอบเวที
-  pts.push([-5.2, 0.02, -8.8], [5.2, 0.02, -8.8], [-5.2, 0.02, -6.8], [5.2, 0.02, -6.8]);
-  // บอส (ตัว + เขา + ป้ายชื่อ)
-  for (const sx of [-3.0, 3.0]) for (const sy of [0.3, 6.7]) pts.push([sx, sy, BOSS_POS.z + 0.5]);
+  const zx = (BOSS_ZONE.x0 + BOSS_ZONE.x1) / 2, zz = (BOSS_ZONE.z0 + BOSS_ZONE.z1) / 2;
+  // โซนหลบฝั่งซ้าย (สี่เหลี่ยมกว้าง): มุม 4 + กลาง — ยืนได้ทุกจุด
+  for (const x of [BOSS_ZONE.x0, zx, BOSS_ZONE.x1]) for (const z of [BOSS_ZONE.z0, zz, BOSS_ZONE.z1]) pts.push([x, 0.05, z], [x, 2.9, z]);
+  // คลื่นยักษ์: จุดเริ่มหลังโซน + ขอบหน้าโซน (เผื่อยอดคลื่น)
+  for (const x of [BOSS_ZONE.x0 - BOSS_TUNE.waveMarginX, zx, BOSS_ZONE.x1 + BOSS_TUNE.waveMarginX]) {
+    pts.push([x, 0.05, BOSS_TUNE.waveZ0], [x, 2.2, BOSS_TUNE.waveZ0], [x, 0.05, BOSS_TUNE.waveZ1]);
+  }
+  // แท่นไม้ทีมโจมตีฝั่งขวา — BOSS_ATTACK_BOARD + คอลัมน์ผู้เล่น x 2.38..3.42, z -6.1..-1.3
+  for (const x of [BOSS_ATTACK_BOARD.x0, BOSS_ATTACK_BOARD.x1]) for (const z of [BOSS_ATTACK_BOARD.z0, BOSS_ATTACK_BOARD.z1]) pts.push([x, 0.05, z], [x, 2.9, z]);
+  for (const x of [2.38, 3.42]) for (const z of [-6.1, -1.3]) pts.push([x, 0.05, z], [x, 2.9, z]);
+  // บอส (ตัว + หนวด + ป้ายชื่อ) — กว้าง ±3.45, สูงถึง 6.95
+  for (const sx of [-3.45, 3.45]) for (const sy of [0.3, 6.95]) pts.push([sx, sy, BOSS_POS.z + 0.5]);
+  // คบเพลิงริมเวที + ยอดโทเท็มทิกิ (โชว์เฉพาะโหมดบอส)
+  for (const sx of [-4.6, 4.6]) { pts.push([sx, 0.3, -9.5], [sx, 4.05, -9.5]); }
+  for (const sx of [-4.6, 4.6]) { pts.push([sx, 0.3, -11.4], [sx, 4.4, -11.4]); }
   return pts;
 }
 // ขอบเขตแนวตั้งที่ 3D โชว์ได้ (ไม่โดนการ์ด HUD บัง) — อ่านจาก DOM จริงของแต่ละฝั่ง
+// ซ้าย: HUD ทั้งกอง (หัวข้อ+HP+รายชื่อ+กล่องเตือน+ฟีด) อยู่ด้านบน → เวที 3D ใช้พื้นที่ที่เหลือด้านล่างเต็ม ๆ
+// ขวา: ใช้แถบเหนือการ์ดภารกิจ (ส่วนที่มองเห็นได้) — เวทีเป็นฉากหลังให้การ์ดภารกิจ
 function bossViewMargins(side) {
-  const def = side === 'L' ? { t: 0.31, b: 0.31 } : { t: 0.25, b: 0.55 };
+  const def = side === 'L' ? { t: 0.28, b: 0.03 } : { t: 0.13, b: 0.03 };
   const half = document.querySelector(side === 'L' ? '.boss-half.boss-left' : '.boss-half.boss-right');
-  if (!half) return { l: 0.03, r: 0.03, t: def.t, b: def.b };
+  if (!half) return { l: 0.035, r: 0.035, t: def.t, b: def.b };
   const rc = half.getBoundingClientRect();
-  if (!rc.height) return { l: 0.03, r: 0.03, t: def.t, b: def.b };
-  const topEl = half.querySelector('.bh-top');
-  const botEl = half.querySelector(side === 'L' ? '.boss-alert' : '.boss-mission');
-  let t = topEl ? (topEl.getBoundingClientRect().bottom - rc.top) / rc.height : def.t;
-  let b = botEl ? (rc.bottom - botEl.getBoundingClientRect().top) / rc.height : def.b;
-  t = Math.max(0.02, Math.min(0.66, t + 0.018));
-  b = Math.max(0.02, Math.min(0.78, b + 0.018));
-  if (t + b > 0.92) { const k = 0.92 / (t + b); t *= k; b *= k; }
-  return { l: 0.03, r: 0.03, t, b };
+  if (!rc.height) return { l: 0.035, r: 0.035, t: def.t, b: def.b };
+  const sels = side === 'L' ? ['.bh-top', '.boss-alert', '.boss-feed'] : ['.bh-top'];
+  let topBottom = rc.top;
+  for (const s of sels) {
+    const e = half.querySelector(s);
+    if (!e) continue;
+    const r = e.getBoundingClientRect();
+    if (r.height > 0) topBottom = Math.max(topBottom, r.bottom);
+  }
+  let t = (topBottom - rc.top) / rc.height;
+  let b = def.b;
+  t = Math.max(0.02, Math.min(0.58, t + 0.02));
+  if (t + b > 0.94) { const k = 0.94 / (t + b); t *= k; b *= k; }
+  return { l: 0.035, r: 0.035, t, b };
 }
 function applyBossCameras(m = stageMetrics()) {
   const pts = bossStagePoints();
@@ -779,16 +834,29 @@ function keyToken(e) {
   return k === 'spacebar' ? ' ' : k;
 }
 
+// ตอนนี้ผู้เล่นตัวจริงอยู่ฝั่งซ้ายของโหมด Fight Boss และกำลังเล่นอยู่หรือไม่ (คุมเดินหลบ + กระโดด)
+function isBossDodgeNow() {
+  return phase === 'game' && isBossRound() && round.state === 'playing' && gameState !== 'done' && !me.spectator && round.isLeft('you');
+}
 window.addEventListener('keydown', (e) => {
   const k = keyToken(e);
-  if (phase === 'lobby') {
+  const dodgeNow = isBossDodgeNow();
+  if (phase === 'lobby' || dodgeNow) {
     if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) {
       e.preventDefault();
       keys.add(k);
     }
+  }
+  if (phase === 'lobby') {
     if (k === 'q') previewSpin ? previewSpin(1) : rotateLocal(1);
     if (k === 'e') previewSpin ? previewSpin(-1) : rotateLocal(-1);
-    if (k === ' ') {
+  }
+  if (k === ' ') {
+    if (dodgeNow) {
+      e.preventDefault();
+      const obj = playerObjs.get('you');
+      if (obj) hopCharacter(obj);
+    } else if (phase === 'lobby') {
       e.preventDefault();
       if (previewSpin) { previewSpin(Math.random() < 0.5 ? 1 : -1); return; }
       const obj = playerObjs.get('you');
@@ -816,7 +884,7 @@ function ensureLobbyPad() {
   padEl = document.createElement('div');
   padEl.className = 'lobby-pad';
   padEl.innerHTML = '<div class="joy" aria-label="จอยเดิน"><div class="joy-knob"></div><span class="joy-ring"></span></div>'
-    + '<button type="button" class="jump-btn" aria-label="กระโดด"><b>⤒</b><span>กระโดด</span></button>';
+    + '<button type="button" class="jump-btn" aria-label="กระโดด"><b class="jump-ico">⤒</b></button>';
   document.body.appendChild(padEl);
   padJoy = padEl.querySelector('.joy');
   padKnob = padEl.querySelector('.joy-knob');
@@ -852,7 +920,8 @@ function ensureLobbyPad() {
   return padEl;
 }
 function updateLobbyPad() {
-  const show = phase === 'lobby' && !lobbyStart && !lobbyIntro.active && isMobilePortrait();
+  const bossDodge = isBossDodgeNow() && isMobilePortrait();
+  const show = (phase === 'lobby' && !lobbyStart && !lobbyIntro.active && isMobilePortrait()) || bossDodge;
   if (!show && !padEl) return;
   ensureLobbyPad();
   const cur = padEl.classList.contains('on');
@@ -930,10 +999,12 @@ function ensureHomeAudioTools() {
   const box = document.createElement('div');
   box.className = 'home-audio-tools';
   box.innerHTML = '<button type="button" class="hat-btn hat-mute" aria-label="เปิด/ปิดเสียง" title="ปิดเสียง">' + VOL_ICONS + '</button>'
-    + '<button type="button" class="hat-btn hat-set" aria-label="ตั้งค่าเสียง" title="ตั้งค่าเสียง">⚙</button>';
+    + '<button type="button" class="hat-btn hat-set" aria-label="ตั้งค่าเสียง" title="ตั้งค่าเสียง">⚙</button>'
+    + '<button type="button" class="hat-btn hat-fs" aria-label="เปิดเต็มจอ" title="เปิดเต็มจอ">⛶</button>';
   document.body.appendChild(box);
   box.querySelector('.hat-mute').addEventListener('click', () => { audio.toggle(); refreshAudioIcons(); if (document.getElementById('audio-panel')) renderAudioPanel(); toast(audio.sfxOn || audio.musicOn ? 'เปิดเสียง' : 'ปิดเสียง', 800); });
   box.querySelector('.hat-set').addEventListener('click', () => { if (document.getElementById('audio-panel')) { hideAudioPanel(); return; } showAudioPanel(); refreshAudioIcons(); });
+  box.querySelector('.hat-fs').addEventListener('click', () => { toggleFullscreen(); setTimeout(refreshFsIcons, 150); });
   homeToolsEl = box;
   return box;
 }
@@ -958,6 +1029,38 @@ function refreshAudioIcons() {
   });
 }
 function mountHomeAudioTools() { ensureHomeAudioTools(); refreshAudioIcons(); }
+
+// ── ปุ่มเปิดเต็มจอ ⛶: บนมือถือเบราว์เซอร์แถบ URL/เมนูกินพื้นที่ → กดแล้วเต็มจอทันที ──
+function toggleFullscreen() {
+  if (document.fullscreenElement) { document.exitFullscreen().catch(() => {}); }
+  else if (document.documentElement.requestFullscreen) { document.documentElement.requestFullscreen().catch(() => {}); }
+}
+function refreshFsIcons() {
+  const on = !!document.fullscreenElement;
+  document.querySelectorAll('.hat-fs, .fs-btn').forEach((b) => {
+    b.classList.toggle('fs-on', on);
+    b.title = on ? 'ออกจากเต็มจอ' : 'เปิดเต็มจอ';
+  });
+}
+if (typeof document !== 'undefined') document.addEventListener('fullscreenchange', refreshFsIcons);
+let fsLobbyEl = null;
+function updateFsButton() {
+  const sup = !!(document.documentElement && document.documentElement.requestFullscreen);
+  // มือถือ lobby: ปุ่ม ⛶ ลอยมุมขวาบนของฉาก 3D (พื้นที่ว่างเหนือแผง) · หน้า home มีปุ่มในแถวเครื่องมือแล้ว
+  const show = sup && isMobilePortrait() && phase === 'lobby' && !lobbyStart && !lobbyIntro.active;
+  if (!show && !fsLobbyEl) return;
+  if (!fsLobbyEl) {
+    fsLobbyEl = document.createElement('button');
+    fsLobbyEl.type = 'button';
+    fsLobbyEl.className = 'fs-btn';
+    fsLobbyEl.textContent = '⛶';
+    fsLobbyEl.title = 'เปิดเต็มจอ';
+    fsLobbyEl.setAttribute('aria-label', 'เปิดเต็มจอ');
+    fsLobbyEl.addEventListener('click', () => { toggleFullscreen(); setTimeout(refreshFsIcons, 150); });
+    document.body.appendChild(fsLobbyEl);
+  }
+  fsLobbyEl.classList.toggle('on', show);
+}
 
 function renderJoin() {
   lastScreenBefore = 'home';
@@ -2502,20 +2605,48 @@ function spawnBurst(worldPos, emoji, size = 1, opts = {}) {
     startScale: size,
   });
 }
+function spawnScoreFloat(worldPos, text) {
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 128;
+  const x = c.getContext('2d');
+  x.font = '900 78px ui-sans-serif, "Segoe UI", sans-serif';
+  x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.lineJoin = 'round';
+  x.lineWidth = 18; x.strokeStyle = '#0B0B12'; x.strokeText(text, 128, 66);
+  x.lineWidth = 8; x.strokeStyle = '#ffffff'; x.strokeText(text, 128, 66);
+  x.fillStyle = '#FFD600'; x.fillText(text, 128, 66);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, depthTest: false, fog: false }));
+  sp.position.copy(worldPos);
+  sp.scale.set(1.5, 0.75, 1);
+  sp.renderOrder = 20;
+  charHolder.add(sp);
+  activeFx.push({ sprite: sp, float: true, t: 0, dur: 1.05, rise: 1.5, startScale: 1.5 });
+}
 function updateFx(dt) {
   for (let i = activeFx.length - 1; i >= 0; i--) {
     const f = activeFx[i];
     f.t += dt;
     const k = Math.min(1, f.t / f.dur);
-    f.sprite.position.y += f.rise * dt * (1 - k * 0.6);
-    const sc = f.startScale * (1 + k * f.grow);
-    f.sprite.scale.set(sc, sc, 1);
-    f.sprite.material.opacity = k < 0.6 ? 1 : Math.max(0, 1 - (k - 0.6) / 0.4);
+    if (f.float) {
+      f.sprite.position.y += f.rise * dt * (1 - k * 0.55);
+      const pop = k < 0.18 ? 0.5 + 0.62 * (k / 0.18) : 1.12 - 0.12 * ((k - 0.18) / 0.82);
+      f.sprite.scale.set(f.startScale * pop, f.startScale * 0.5 * pop, 1);
+      f.sprite.material.opacity = k < 0.62 ? 1 : Math.max(0, 1 - (k - 0.62) / 0.38);
+    } else {
+      f.sprite.position.y += f.rise * dt * (1 - k * 0.6);
+      const sc = f.startScale * (1 + k * f.grow);
+      f.sprite.scale.set(sc, sc, 1);
+      f.sprite.material.opacity = k < 0.6 ? 1 : Math.max(0, 1 - (k - 0.6) / 0.4);
+    }
     if (f.spin) f.sprite.material.rotation = k * f.spin * Math.PI;
+    if (f.ring) { f.sprite.material.opacity = Math.max(0, (1 - k) * 0.85); }
     if (k >= 1) {
       charHolder.remove(f.sprite);
       if (f.sprite.material.map) f.sprite.material.map.dispose();
       f.sprite.material.dispose();
+      if (f.ring && f.sprite.geometry) f.sprite.geometry.dispose();
       activeFx.splice(i, 1);
     }
   }
@@ -2525,6 +2656,7 @@ function clearFx() {
     charHolder.remove(f.sprite);
     if (f.sprite.material.map) f.sprite.material.map.dispose();
     f.sprite.material.dispose();
+    if (f.ring && f.sprite.geometry) f.sprite.geometry.dispose();
   }
   activeFx.length = 0;
 }
@@ -2562,6 +2694,132 @@ function updateBoss(dt, t) {
   bossObj.position.set(x, y, z);
   bossObj.rotation.set(rx, 0, rz);
   bossObj.scale.set(sx, sy, sz);
+  // หนวดยักษ์ขยับคล้ายคลื่นทะเล
+  const tents = bossObj.userData.tentacles;
+  if (tents) {
+    for (const tb of tents) {
+      const ph = tb.userData.phase || 0;
+      tb.rotation.z = Math.sin(t * 1.7 + ph) * 0.085;
+      tb.rotation.x = Math.cos(t * 1.25 + ph) * 0.06;
+    }
+  }
+
+  // ── เอฟเฟกต์โจมตีบอส: คลื่นยักษ์ (telegraph ขึ้นริ้ว → firing กลิ้งเข้าหา) + จุดเตือนบนพื้น ──
+  const pat = (round && round.kind === 'boss' && round.state === 'playing' && gameState !== 'done') ? round.atkPattern : null;
+  const telegraph = !!(pat && round.atkState === 'telegraph');
+  const firing = !!(pat && round.atkState === 'firing');
+  if (bossWave) {
+    const waveOn = !!(pat && pat.type === 'wave' && (telegraph || firing));
+    if (!waveOn) { if (bossWave.visible) bossWave.visible = false; }
+    else {
+      bossWave.visible = true;
+      const cx = (pat.x0 + pat.x1) / 2, w = pat.x1 - pat.x0;
+      const parts = bossWave.userData.parts;
+      if (parts) parts.scale.x = w;
+      const blobs = bossWave.userData.blobs;
+      if (blobs) for (const b of blobs) b.position.x = b.userData.frac * w;
+      if (telegraph) {
+        const k = Math.max(0, Math.min(1, 1 - round.telegraphLeft() / Math.max(0.25, round.atkTelegraphDur || BOSS_TUNE.waveTelegraph)));
+        bossWave.position.set(cx, 0.02, pat.z0 - 0.55 + k * 0.3);
+        bossWave.scale.set(1, 0.26 + k * 1.04 + Math.sin(t * 17) * 0.035, 1);
+        bossWave.rotation.x = 0;
+      } else {
+        const wz = round.waveZ ? round.waveZ() : pat.z0;
+        bossWave.position.set(cx, 0.02 + Math.sin(t * 21) * 0.04, wz - 0.25);
+        bossWave.scale.set(1, 1.3 + Math.sin(t * 13) * 0.045, 1);
+        bossWave.rotation.x = 0;
+      }
+    }
+  }
+  if (bossMarks) {
+    const showM = !!(pat && pat.type !== 'wave' && (telegraph || firing));
+    bossMarks.visible = showM;
+    if (showM) {
+      const pulse = 0.5 + 0.5 * Math.sin(t * 16);
+      const op = firing ? 0.95 : 0.58 + 0.32 * pulse;
+      const isL = pat.type === 'laser', isB = pat.type === 'bomb', isBu = pat.type === 'bullet';
+      if (bossLaser) {
+        bossLaser.visible = isL;
+        if (isL) {
+          const len = Math.hypot(pat.x2 - pat.x1, pat.z2 - pat.z1);
+          bossLaser.position.set((pat.x1 + pat.x2) / 2, 0.04, (pat.z1 + pat.z2) / 2);
+          bossLaser.rotation.set(-Math.PI / 2, 0, pat.horz ? 0 : Math.PI / 2);
+          bossLaser.scale.set(len, 1, 1);
+          bossLaser.material.opacity = op;
+        }
+      }
+      if (bossBomb) {
+        bossBomb.visible = isB; if (bossBombFill) bossBombFill.visible = isB;
+        if (isB) {
+          bossBomb.position.set(pat.x, 0.042, pat.z); bossBomb.scale.set(pat.r, pat.r, 1); bossBomb.material.opacity = op;
+          const sc = pat.r * (0.92 + 0.08 * pulse);
+          bossBombFill.position.set(pat.x, 0.038, pat.z); bossBombFill.scale.set(sc, sc, 1);
+          bossBombFill.material.opacity = firing ? 0.52 : 0.2 + 0.2 * pulse;
+        }
+      }
+      if (bossBulletsG) {
+        const shots = isBu ? (pat.shots || [{ x: pat.tx, z: pat.tz }]) : [];
+        const br = (pat && pat.r) || BOSS_TUNE.bulletRadius || 0.95;
+        bossBulletsG.children.forEach((b, i) => {
+          const sh = shots[i];
+          b.visible = !!sh;
+          if (!sh) return;
+          const sc = br * (firing ? 0.94 + 0.1 * pulse : 1);
+          b.position.set(sh.x, 0, sh.z);
+          b.scale.set(sc, 1, sc);
+          const ud = b.userData;
+          if (ud.ring) ud.ring.material.opacity = op;
+          if (ud.fill) ud.fill.material.opacity = firing ? 0.45 : 0.17 + 0.15 * pulse;
+        });
+      }
+    }
+  }
+}
+
+// ── Fight Boss: ฝั่งหลบเดินหลบในโซนเล็ก (WASD/ลูกศร/จอย) + กระโดดข้ามคลื่น + sync ตำแหน่งบอท/ความสูงกระโดดเข้า round ──
+function updateBossDodge(dt) {
+  if (phase !== 'game' || !round || round.kind !== 'boss' || round.state !== 'playing' || gameState === 'done') return;
+  const youObj = playerObjs.get('you');
+  if (youObj && !me.spectator && round.isLeft('you')) {
+    let mvX = 0, mvZ = 0;
+    if (keys.has('w') || keys.has('arrowup')) mvZ -= 1;
+    if (keys.has('s') || keys.has('arrowdown')) mvZ += 1;
+    if (keys.has('d') || keys.has('arrowright')) mvX += 1;
+    if (keys.has('a') || keys.has('arrowleft')) mvX -= 1;
+    if (joy.active) { mvX += joy.x; mvZ += joy.y; }
+    if (mvX !== 0 || mvZ !== 0) {
+      const len = Math.hypot(mvX, mvZ);
+      if (len > 1) { mvX /= len; mvZ /= len; }
+      const cur = round.leftPositions.get('you') || { x: youObj.position.x, z: youObj.position.z };
+      const p = round.updateLeftPos('you', cur.x + mvX * BOSS_TUNE.leftMoveSpeed * dt, cur.z + mvZ * BOSS_TUNE.leftMoveSpeed * dt);
+      youObj.position.x = p.x; youObj.position.z = p.z;
+    }
+  }
+  // บอทฝั่งซ้าย: ขยับตัวตาม leftPositions ใน round + กระโดดข้ามคลื่นเอง
+  const pat = round.atkPattern;
+  for (const id of round.leftIds) {
+    const o = playerObjs.get(id); if (!o) continue;
+    if (id !== 'you') {
+      const pos = round.leftPositions.get(id);
+      if (pos) { o.position.x = pos.x; o.position.z = pos.z; }
+      if (pat && pat.type === 'wave' && round.atkState === 'firing') {
+        const ud = o.userData;
+        if (ud.waveAtkId !== pat.atkId) {
+          ud.waveAtkId = pat.atkId;
+          ud.waveJumped = false;
+          const tArr = (pos ? pos.z - pat.z0 : 3) / pat.speed;
+          const willDodge = Math.random() < 0.84;
+          ud.waveJumpAt = willDodge ? Math.max(0.05, tArr - (0.3 + Math.random() * 0.14)) : 999;
+        }
+        const elapsed = round.clock - round.atkStartAt;
+        if (!ud.waveJumped && elapsed >= ud.waveJumpAt) {
+          ud.waveJumped = true;
+          hopCharacter(o);
+        }
+      }
+    }
+    round.setLeftAir(id, (o.userData.hop && o.userData.hop.y) || 0);
+  }
 }
 
 // ── วิญญาณ: ออกไปลอยอยู่นอกพื้นที่แข่ง (ขอบซ้าย/ขวาของเวที) ──
@@ -2771,13 +3029,46 @@ function handleAttackEvent(ev, data) {
     return;
   }
   if (ev === 'word') {
-    if (data.id !== 'you') {
-      const o = playerObjs.get(data.id);
-      if (o) hopCharacter(o);
+    const o = playerObjs.get(data.id);
+    if (o) {
+      // คะแนนลอยเหนือหัว (+N): โหมดพิมพ์เร็วใช้ผลต่างคะแนนจริง, โหมดอื่นประมาณตามระดับคำ
+      let pts = 10;
+      if (typeof data.score === 'number') {
+        const prev = o.userData.lastWordScore;
+        pts = Math.max(1, data.score - (typeof prev === 'number' ? prev : data.score - String(data.word || '').length * 2));
+        o.userData.lastWordScore = data.score;
+      } else if (data.tier) {
+        pts = { easy: 10, medium: 15, hard: 20, elite: 25, boss: 30 }[data.tier] || 10;
+      }
+      spawnScoreFloat(new THREE.Vector3(o.position.x + 0.72, o.position.y + 3.15, o.position.z), '+' + pts);
+      if (data.id !== 'you') {
+        hopCharacter(o);
+        spawnBurst(new THREE.Vector3(o.position.x, o.position.y + 1.25, o.position.z), '💦', 0.8, { rise: 0.7, dur: 0.55, grow: 0.5 });
+      }
+    }
+    return;
+  }
+  if (ev === 'char' && data.ok) {
+    const o = playerObjs.get(data.id);
+    if (o) {
+      // วงแหวนฟองคลื่นขาวกระจายรอบฐานทุก 3 ตัวอักษร
+      o.userData.charsSinceFx = (o.userData.charsSinceFx || 0) + 1;
+      if (o.userData.charsSinceFx % 3 === 0) {
+        const mx = new THREE.Mesh(
+          new THREE.TorusGeometry(0.55, 0.07, 8, 30),
+          new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.85, depthWrite: false })
+        );
+        mx.rotation.x = Math.PI / 2;
+        mx.position.set(o.position.x, 0.14, o.position.z);
+        charHolder.add(mx);
+        activeFx.push({ sprite: mx, ring: true, t: 0, dur: 0.55, rise: 0.4, grow: 1.05, startScale: 1 });
+      }
     }
     return;
   }
   if (ev === 'done') {
+    for (const [, pillar] of pillarFx.pillars) pillar.userData.h = 0;   // เริ่มเกมใหม่ → แท่นคืนพื้น
+    for (const [, o] of playerObjs) o.userData.lastWordScore = 0;
     // ออนไลน์โหมดพิมพ์เร็วปกติ (หลายคน): ส่งผลของเราให้ server แล้วรอผลรวมจาก server
     if (round && round._net === 'normal-multi') {
       netLocalResults = data && data.results ? data.results : null;
@@ -2818,15 +3109,18 @@ function handleBossEvent(ev, data) {
     }
     return;
   }
-  if (ev === 'telegraph') {
-    bossFx.windT = 0; // obsolete
-    if (round && round.isLeft && round.isLeft('you') && round.state === 'playing' && !me.spectator) {
-      toast('⚠️ บอสจะโจมตี! กด SPACE หรือปุ่มหลบ', 900);
-    }
+  if (ev === 'bossTelegraph') {
+    // ไม่เด้ง toast กลางจอ (จะบังฉากหลบฝั่งซ้าย) — ใช้กล่องเตือนในแผงซ้าย + เงื้อตัวของบอสแทน
+    bossFx.windT = 0.55;
+    return;
+  }
+  if (ev === 'bossFiring') {
+    bossFx.windT = 0; bossFx.lungeT = 0.45; bossFx.hitT = 0.12;
     return;
   }
   if (ev === 'bossAttack') {
-    bossFx.windT = 0; bossFx.lungeT = 0.45; bossFx.hitT = 0.2;
+    bossFx.windT = 0; bossFx.hitT = 0.2;
+    const hitIco = data.type === 'wave' ? '💦' : '💥';
     if (data.dodgedIds) for (const id of data.dodgedIds) {
       const o = playerObjs.get(id);
       if (o) { hopCharacter(o); spawnBurst(new THREE.Vector3(o.position.x, 2.4, o.position.z), '💨', 0.9, { rise: 0.9, dur: 0.55, grow: 0.6 }); }
@@ -2835,12 +3129,13 @@ function handleBossEvent(ev, data) {
       const o = playerObjs.get(id);
       if (o) {
         o.userData.hitT = 0.3; o.userData.shakeT = 0.26; o.userData.shakeStr = 0.2;
-        spawnBurst(new THREE.Vector3(o.position.x, 2.3, o.position.z), '💥', 0.95, { rise: 0.8, dur: 0.55, grow: 0.8 });
+        spawnBurst(new THREE.Vector3(o.position.x, 2.3, o.position.z), hitIco, 0.95, { rise: 0.8, dur: 0.55, grow: 0.8 });
       }
     }
     if (round && round.isLeft && round.isLeft('you') && !me.spectator && data.hitIds) {
-      if (data.hitIds.includes('you')) { flashScreen('#ef4444', 0.4); toast('💥 โดน! HP กลาง −' + data.dmg, 1000); }
-      else { flashScreen('#22c55e', 0.16); toast('💨 หลบได้!', 700); }
+      // ผลลัพธ์แสดงในกล่องเตือน + ตัวละคร/เอฟเฟกต์อยู่แล้ว (ไม่บังฉากกลางจอ)
+      if (data.hitIds.includes('you')) flashScreen('#ef4444', 0.4);
+      else flashScreen('#22c55e', 0.16);
     }
     return;
   }
@@ -2850,6 +3145,9 @@ function handleBossEvent(ev, data) {
 function onBossDone(data) {
   if (gameState === 'done' && round && round.results === data.results) return;
   gameState = 'done';
+  eatKeys(); resetJoy();
+  if (bossWave) bossWave.visible = false;
+  if (bossMarks) bossMarks.visible = false;
   round.results = data.results;
   round.winner = data.winner;
   const you = data.results.find(r => r.id === 'you');
@@ -2873,6 +3171,7 @@ function setupBossResultsScene(data) {
       const obj = playerObjs.get(r.id);
       if (obj && info.slots[i]) placeCharOnPodium(obj, info.slots[i], i === 0);
     });
+    if (arenaDeck) arenaDeck.visible = true;   // ผลรางวัล: คืนดาดฟ้าให้โพเดียมตั้งได้
     resultPodium.visible = true;
     bossFx.dieT = 1.25; bossFx.celebrate = false;
   } else {
@@ -3014,42 +3313,207 @@ function updateTierChipsUI() {
   root.querySelectorAll('.tier-card').forEach((b) => b.classList.toggle('sel', b.dataset.tier === selectedTier));
 }
 
-// ── จัดตำแหน่งตัวละครบนเวทีแนวตั้ง: team = คอลัมน์ซ้ายแดง/ขวาน้ำเงิน, FFA = 2 คอลัมน์กลางเวที ──
+// ── จัดตำแหน่งตัวละครบนเวทีแนวตั้ง: team = คอลัมน์ซ้ายแดง/ขวาน้ำเงิน, FFA = ครึ่งวงกลมสองแถวสับหว่าง (เกมโชว์) ──
 function arenaPositions(readyPlayers, variant, teams) {
   const map = {};
-  const COL_X = 2.15, Z_STEP = 3.3, Z_LIMIT = 6.8;
-  const spreadZ = (i, n) => {
-    if (n <= 1) return 0;
-    const step = Math.min(Z_STEP, (2 * Z_LIMIT) / (n - 1));
-    return (i - (n - 1) / 2) * step;
-  };
+  const spreadZ = (i, n) => n <= 1 ? 0 : (i - (n - 1) / 2) * Math.min(3.3, (2 * 6.5) / (n - 1));
   if (variant === 'team' && teams) {
     const place = (list, side) => {
-      list.forEach((p, i) => { map[p.id] = { x: side * COL_X, z: spreadZ(i, list.length) }; });
+      list.forEach((p, i) => { map[p.id] = { x: side * 2.15, z: spreadZ(i, list.length) }; });
     };
     place(readyPlayers.filter(p => teams[0].ids.includes(p.id)), -1);
     place(readyPlayers.filter(p => teams[1].ids.includes(p.id)), 1);
+  } else if (readyPlayers.length > 6) {
+    // U-shape สองแถวสับหว่าง: แถวหน้า 6 ช่องกลาง, แถวหลัง 6 ช่องกว้างขึ้น — กล้องเห็นทุกคน
+    readyPlayers.forEach((p, i) => {
+      if (i < 6) {
+        const xs = [-2.5, -1.5, -0.5, 0.5, 1.5, 2.5];
+        map[p.id] = { x: xs[i % 6], z: 1.8 };
+      } else {
+        const j = i - 6;
+        const xs = [-2.8, -1.7, -0.6, 0.6, 1.7, 2.8];
+        map[p.id] = { x: xs[(j + 3) % 6], z: -1.6 - Math.floor(j / 6) * 0.2 };
+      }
+    });
   } else {
     const n = readyPlayers.length;
     const rows = Math.ceil(n / 2);
-    // เรียงสลับซ้าย-ขวา: คู่ที่ i อยู่แถว floor(i/2), คอลัมน์ i%2
     readyPlayers.forEach((p, i) => {
       const row = Math.floor(i / 2), col = i % 2;
-      map[p.id] = { x: col === 0 ? -COL_X : COL_X, z: spreadZ(row, rows) };
+      map[p.id] = { x: col === 0 ? -2.6 : 2.6, z: spreadZ(row, rows) };
     });
   }
   return map;
 }
 
-// ── ตำแหน่งผู้เล่นโหมด Fight Boss: ฝั่งซ้าย x=-2.9 (หลบ) / ฝั่งขวา x=+2.9 (โจมตี) z ∈ [-6.2, -0.6] ──
+// ── เเท่นไม้ยกสูงแต่ละช่อง (เกมโชว์แบบ Rising Pillars): คะแนนยิ่งเยอะแท่นยิ่งสูง ──
+// ── แท่นไม้ยกสูงรายคน (Rising Tiki Pillars): แท่นไม้กระดาน + ขอบทอง + ฐานไม้เข้ม — สูงตามคะแนน ──
+const pillarFx = { pillars: new Map(), mats: null };
+const PILLAR_W = 2.3, PILLAR_CAP = 0.14;
+function ensurePillarMats() {
+  if (pillarFx.mats) return pillarFx.mats;
+  const tex = plankTexture();
+  tex.repeat.set(1, 1);
+  pillarFx.mats = {
+    body: new THREE.MeshStandardMaterial({ color: '#e3bd8a', roughness: 0.65, map: tex }),
+    cap: new THREE.MeshStandardMaterial({ color: '#ffd257', roughness: 0.35, metalness: 0.25, emissive: '#ffb01f', emissiveIntensity: 0.35 }),
+    skirt: new THREE.MeshStandardMaterial({ color: '#7a5230', roughness: 0.8 }),
+    band: new THREE.MeshStandardMaterial({ color: '#f7e0b0', roughness: 0.7, emissive: '#ffcf7a', emissiveIntensity: 0.12 }),
+  };
+  return pillarFx.mats;
+}
+function ensureArenaPillars() {
+  const mats = ensurePillarMats();
+  for (const [id, obj] of playerObjs) {
+    if (!pillarFx.pillars.has(id)) {
+      const grp = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.BoxGeometry(PILLAR_W, 1, PILLAR_W), mats.body);
+      body.castShadow = true; body.receiveShadow = true;
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(PILLAR_W + 0.14, PILLAR_CAP, PILLAR_W + 0.14), mats.cap);
+      cap.castShadow = true;
+      const skirt = new THREE.Mesh(new THREE.BoxGeometry(PILLAR_W + 0.2, 0.2, PILLAR_W + 0.2), mats.skirt);
+      skirt.receiveShadow = true;
+      const band = new THREE.Mesh(new THREE.BoxGeometry(PILLAR_W + 0.04, 0.09, PILLAR_W + 0.04), mats.band);
+      grp.add(body, cap, skirt, band);
+      grp.userData = { h: 0, body, cap, skirt, band };
+      grp.position.set(obj.position.x, 0, obj.position.z);
+      grp.visible = false;
+      arena.add(grp);
+      pillarFx.pillars.set(id, grp);
+    }
+  }
+  // ล้างแท่นของผู้เล่นที่ออกจากห้อง
+  for (const [id, pillar] of [...pillarFx.pillars]) {
+    if (!playerObjs.has(id)) { arena.remove(pillar); pillarFx.pillars.delete(id); }
+  }
+}
+function updateArenaPillars(dt) {
+  if (!arena.visible || phase !== 'game' || !round) return;
+  const boss = round.kind === 'boss';
+  ensureArenaPillars();
+  const playing = !boss && round.state === 'playing' && gameState !== 'done' && arenaCamMode !== 'results';
+  for (const [id, pillar] of pillarFx.pillars) {
+    const obj = playerObjs.get(id);
+    const score = playing && obj && obj.visible && round.stats && round.stats[id] ? round.stats[id].score : 0;
+    const target = boss ? 0 : (score > 0 ? 0.34 + Math.min(1.8, score * 0.05) : 0);
+    const cur = pillar.userData.h || 0;
+    const next = cur + (target - cur) * Math.min(1, dt * 7);
+    pillar.userData.h = next;
+    if (next < 0.04) {
+      if (pillar.visible) pillar.visible = false;
+      continue;
+    }
+    pillar.visible = true;
+    if (playing && obj && obj.visible) pillar.position.set(obj.position.x, 0, obj.position.z);
+    const u = pillar.userData;
+    u.body.scale.y = next;
+    u.body.position.y = next / 2;
+    u.cap.position.y = next + PILLAR_CAP / 2;
+    u.skirt.position.y = 0.1;
+    u.band.position.y = Math.max(0.2, next * 0.58);
+    if (playing && obj && obj.visible) {
+      const y = 0.02 + next + PILLAR_CAP;
+      obj.position.y = y;
+      setBaseY(obj, y);
+    }
+  }
+  // ซ่อนวงช่องยืน (medallion) ที่อยู่ใต้ตัวละคร/แท่นยก
+  const pods = arena.userData.pods || [];
+  for (const pod of pods) {
+    if (arenaCamMode === 'results' || round.kind === 'boss') { if (pod.visible) pod.visible = false; continue; }
+    let hide = false;
+    for (const [, o] of playerObjs) {
+      if (!o.visible || o.userData.ghost) continue;
+      if (Math.hypot(o.position.x - pod.position.x, o.position.z - pod.position.z) < 1.62) { hide = true; break; }
+    }
+    if (!hide) {
+      for (const [, p] of pillarFx.pillars) {
+        if (p.visible && Math.hypot(p.position.x - pod.position.x, p.position.z - pod.position.z) < 1.9) { hide = true; break; }
+      }
+    }
+    pod.visible = !hide;
+  }
+}
+
+// ── อารมณ์เวที: Golden Hour + คลื่นเร็วใน 10 วิท้าย (Final Rush) ──
+const arenaMood = { k: 0, applied: false };
+const MOOD = {
+  sun: new THREE.Color('#fff1cf'), sunHot: new THREE.Color('#ff9a45'),
+  hemiSky: new THREE.Color('#dff4ff'), hemiSkyHot: new THREE.Color('#ffd39a'),
+  hemiGround: new THREE.Color('#ffe3a8'), hemiGroundHot: new THREE.Color('#ffb27a'),
+  amb: new THREE.Color('#fff6e6'), ambHot: new THREE.Color('#ffe0b0'),
+  fog: new THREE.Color('#cfeeff'), fogHot: new THREE.Color('#ffd6a6'),
+  waterEm: new THREE.Color('#000000'), waterEmHot: new THREE.Color('#ff9c4a'),
+  sky: new THREE.Color('#ffffff'), skyHot: new THREE.Color('#ffe0b8'),
+};
+function applyArenaMood(k) {
+  const e = k * k * (3 - 2 * k);
+  sun.color.copy(MOOD.sun).lerp(MOOD.sunHot, e);
+  sun.intensity = 3.0 + 0.45 * e;
+  hemi.color.copy(MOOD.hemiSky).lerp(MOOD.hemiSkyHot, e);
+  hemi.groundColor.copy(MOOD.hemiGround).lerp(MOOD.hemiGroundHot, e);
+  ambient.color.copy(MOOD.amb).lerp(MOOD.ambHot, e);
+  scene.fog.color.copy(MOOD.fog).lerp(MOOD.fogHot, e);
+  renderer.toneMappingExposure = 1.14 - 0.05 * e;
+  const w = arena.userData.water;
+  if (w && w.mat) {
+    w.mat.emissive.copy(MOOD.waterEm).lerp(MOOD.waterEmHot, e);
+    w.mat.emissiveIntensity = 0.24 * e;
+  }
+  const back = arena.getObjectByName('arenaBackdrop');
+  if (back && back.material) back.material.color.copy(MOOD.sky).lerp(MOOD.skyHot, e);
+  arenaMood.applied = k > 0.002;
+}
+function updateArenaLife(t, dt) {
+  if (!arena.visible || phase !== 'game' || arenaCamMode === 'results') {
+    if (arenaMood.applied) { arenaMood.k = 0; applyArenaMood(0); }
+    return;
+  }
+  const w = arena.userData.water;
+  const isBossNow = !!(round && round.kind === 'boss');
+  const bossShowdown = isBossNow && round.state === 'playing' && gameState !== 'done';
+  const canRush = bossShowdown || (phase === 'game' && round && round.kind !== 'boss' && round.state === 'playing' && gameState !== 'done' && (round.duration || 0) >= 12 && round.timeLeft != null && round.timeLeft > 0 && round.timeLeft <= 10);
+  arenaMood.k += ((canRush ? 1 : 0) - arenaMood.k) * Math.min(1, dt * (canRush ? 2.4 : 4.5));
+  let k = arenaMood.k;
+  if (Math.abs(k - (canRush ? 1 : 0)) < 0.001) { k = canRush ? 1 : 0; arenaMood.k = k; }
+  applyArenaMood(k);
+  if (w && w.tex) {
+    w.tex.offset.y = (w.tex.offset.y + dt * (0.035 + k * 0.17)) % 1;
+    w.tex.offset.x = Math.sin(t * (0.35 + k * 1.6)) * (0.025 + k * 0.035);
+  }
+  const foams = arena.userData.foams || [];
+  for (const f of foams) {
+    const u = f.userData;
+    f.material.opacity = Math.max(0, u.baseOpacity + Math.sin(t * (1.5 + k * 5) + u.phase) * u.opAmp);
+    f.position.x = u.baseX + Math.sin(t * (0.7 + k * 1.4) + u.phase) * 0.35;
+  }
+  // ต้นปาล์ม/ธงตุงตุง/โคมไฟ ในฉากขยับแบบเดียวกับ lobby
+  animateLobbyLife(arena, t, dt);
+}
+
+// ── ตำแหน่งผู้เล่นโหมด Fight Boss: ฝั่งซ้ายโซนหลบสี่เหลี่ยมกว้าง (x ∈ [-4.85, 0.45], z ∈ [-6.85, -3.15]) / ฝั่งขวา x=+2.9 (โจมตี) ──
 function bossPositions(readyPlayers, leftIds, rightIds) {
   const map = {};
-  const X = 2.9, Z_CENTER = -3.4, Z_STEP = 1.75, Z_SPAN = 5.6;
+  const XL = (BOSS_TUNE.leftZoneXMin + BOSS_TUNE.leftZoneXMax) / 2;
+  const ZL = (BOSS_TUNE.leftZoneZMin + BOSS_TUNE.leftZoneZMax) / 2;
+  const LW = BOSS_TUNE.leftZoneXMax - BOSS_TUNE.leftZoneXMin;
+  const XR = 2.9, Z_CENTER = -3.75, Z_STEP = 1.5, Z_SPAN = 4.6;
   const spread = (i, n) => n <= 1 ? Z_CENTER : Z_CENTER + (i - (n - 1) / 2) * Math.min(Z_STEP, Z_SPAN / (n - 1));
   const left = readyPlayers.filter(p => leftIds.includes(p.id));
   const right = readyPlayers.filter(p => rightIds.includes(p.id));
-  left.forEach((p, i) => { map[p.id] = { x: -X, z: spread(i, left.length) }; });
-  right.forEach((p, i) => { map[p.id] = { x: X, z: spread(i, right.length) }; });
+  left.forEach((p, i) => {
+    // กระจายตามแนวกว้าง (คอลัมน์ x) สลับ 2 แถวหน้า/หลัง — ใช้พื้นที่สี่เหลี่ยมผืนผ้าเต็มที่
+    const n = left.length;
+    const sp = n > 1 ? Math.min(1.25, (LW - 1.3) / (n - 1)) : 0;
+    const x = XL + (i - (n - 1) / 2) * sp;
+    const z = ZL + (n > 1 && (i % 2) ? 0.8 : (n > 1 ? -0.8 : 0.45));
+    const c = { x: Math.max(BOSS_TUNE.leftZoneXMin + 0.5, Math.min(BOSS_TUNE.leftZoneXMax - 0.5, x)), z: Math.max(BOSS_TUNE.leftZoneZMin + 0.5, Math.min(BOSS_TUNE.leftZoneZMax - 0.5, z)) };
+    map[p.id] = c;
+  });
+  right.forEach((p, i) => {
+    const colX = right.length > 1 ? XR + ((i % 2) ? 0.52 : -0.52) : XR;
+    map[p.id] = { x: colX, z: Math.max(-6.1, Math.min(-1.3, spread(i, right.length))) };
+  });
   return map;
 }
 
@@ -3135,6 +3599,7 @@ function beginGame(opts = {}) {
   }
 
   ghostCount = 0;
+  for (const [, pillar] of pillarFx.pillars) pillar.userData.h = 0;
   clearFx();
   for (const [, obj] of playerObjs) resetCharacterState(obj);
   phase = 'game';
@@ -3142,6 +3607,10 @@ function beginGame(opts = {}) {
   booth.visible = false;
   lobbyWorld.visible = false;
   arena.visible = true;
+  if (arenaDeck) arenaDeck.visible = variant !== 'boss';   // โหมดบอส: ตัดดาดฟ้าหลักออก เหลือกระดานไม้โซนหลบ + แท่นทีมโจมตี
+  if (bossStage) bossStage.visible = variant === 'boss';
+  if (bossWave) bossWave.visible = false;
+  if (bossMarks) bossMarks.visible = false;
   if (bossObj) {
     bossObj.visible = variant === 'boss';
     bossObj.position.set(BOSS_POS.x, BOSS_POS.y, BOSS_POS.z);
@@ -3169,6 +3638,9 @@ function beginGame(opts = {}) {
   });
 
   if (round) round._net = netMultiNormal ? 'normal-multi' : 'local-in-room';
+  if (round && variant === 'boss') {
+    for (const id of bossLeftIds) { const pp = posMap[id]; if (pp) round.updateLeftPos(id, pp.x, pp.z); }
+  }
   if (opts.instant) {
     // หน้าจอ capture 4 วิทำหน้าที่นับถอยหลังให้แล้ว → เข้าเกมทันที
     gameState = 'playing';
@@ -3257,6 +3729,7 @@ function animate() {
   updateLobbyPad();
   updateCtrlHint(dt);
   updateHomeAudioTools();
+  updateFsButton();
   if (!boothAnim && (phase === 'home' || phase === 'join' || phase === 'customize')) {
     const kb = Math.min(1, dt * 12);
     boothView.pan += (boothView.panT - boothView.pan) * kb;
@@ -3264,6 +3737,8 @@ function animate() {
     applyBoothUserView();
   }
   if (booth.visible) animateLobbyLife(booth, t, dt);
+  if (arena.visible) updateArenaPillars(dt);
+  updateArenaLife(t, dt);
 
   if (phase === 'lobby') {
     // fly-in: กล้องเริ่มสูง/ไกล/กว้าง แล้วบินลงหาดเข้าสู่มุมไอโซเมตริก (ค้างไว้จนจบ intro)
@@ -3418,8 +3893,10 @@ function animate() {
     }
   }
 
+  updateBossDodge(dt);
   if (round && round.state === 'playing') {
     round.tick(dt);
+    if (round.kind === 'boss' && round.state === 'playing') round.checkHit();
     hudAccum += dt;
     if (hudAccum > 0.05) {
       hudAccum = 0;
@@ -3472,6 +3949,7 @@ animate();
 // debug hook
 window.__gameDebug = {
   get phase() { return phase; },
+  get camera() { return perspCam; },
   get players() { return players; },
   get round() { return round; },
   get me() { return me; },
@@ -3497,6 +3975,16 @@ window.__gameDebug = {
   get camTarget() { return { x: CAM.target.x, z: CAM.target.z }; },
   get camZoom() { return CAM.zoom; },
   setPhase: (p) => { phase = p; },
+  // debug/test: เพิ่มผู้เล่นปลอมผ่านเส้นทางเดียวกับผู้เล่นจริง (upsertPlayer) เพื่อตรวจเลย์เอาต์ 12 คน
+  spawnFake: (n = 11) => {
+    for (let i = 0; i < n; i++) {
+      const id = 'fb' + (players.length + i);
+      players.push({ id, pid: null, name: 'Bot' + (i + 1), emoji: '🐱', color: '#ff8fae', faceTint: '#ffffff', host: false, ready: true, team: 'A', isBot: false, pos: { x: 0, z: 2 }, tx: 0, tz: 0, trot: 0 });
+      upsertPlayer(players[players.length - 1], { x: 0, y: 0.02, z: 2 });
+    }
+    if (sm.current === 'lobby') S.refreshLobbyHud(sm.root.firstChild, lobbyHudArgs());
+    return players.length;
+  },
   get settings() { return { ...settings }; },
   get selectedTier() { return selectedTier; },
   selectTier: (id) => selectTier(id),
@@ -3530,6 +4018,14 @@ window.__gameDebug = {
     v.y += 1.2;
     v.project(camera);
     return { x: Math.round((v.x * 0.5 + 0.5) * window.innerWidth), y: Math.round((-v.y * 0.5 + 0.5) * window.innerHeight), z: +v.z.toFixed(3), w: window.innerWidth, h: window.innerHeight };
+  },
+  get bossZoneSnap() {
+    const zg = arena.getObjectByName('bossZone');
+    const ag = arena.getObjectByName('bossAttackDeck');
+    if (!zg) return null;
+    const plank = zg.children.find(c => c.type === 'Mesh' && c.material && c.material.map);
+    const aplank = ag ? ag.children.find(c => c.type === 'Mesh' && c.material && c.material.map) : null;
+    return { visible: zg.visible, children: zg.children.length, plank: !!plank, plankMap: !!(plank && plank.material.map), plankSize: plank ? [plank.geometry.parameters.width, plank.geometry.parameters.height] : null, attackDeck: ag ? { visible: ag.visible, size: aplank ? [aplank.geometry.parameters.width, aplank.geometry.parameters.height] : null } : null, deckVisible: !!(arenaDeck && arenaDeck.visible), bossStage: !!(arena.getObjectByName('bossStage') && arena.getObjectByName('bossStage').visible) };
   },
   get camInfo() { return { pos: camera.position.toArray().map(n => +n.toFixed(2)), zoom: camera.zoom, fov: camera.isPerspectiveCamera ? camera.fov : null, aspect: +camera.aspect.toFixed(3), ctrlEnabled: controlsP.enabled }; },
   // ย้ายผู้เล่นไปจุด (เทสต์/มอด)
