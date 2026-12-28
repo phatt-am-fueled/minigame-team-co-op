@@ -1133,7 +1133,7 @@ body.game-portrait #app { background: linear-gradient(160deg, #0a4a92 0%, #0f7fc
 
 /* การ์ดคำกลางจอ: ขาว ขอบดำหนา คำใหญ่พิเศษ */
 .nw-word-card {
-  position: relative; flex: 0 1 auto; min-height: 96px; height: clamp(140px, 23vh, 230px); max-height: 42vh;
+  position: relative; flex: 1 1 auto; min-height: clamp(170px, 30vh, 320px); height: auto; max-height: 50vh;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
   background-color: #FFFDF4;
   background-image: radial-gradient(rgba(45, 91, 255, .10) 1.8px, transparent 1.9px),
@@ -1146,7 +1146,7 @@ body.game-portrait #app { background: linear-gradient(160deg, #0a4a92 0%, #0f7fc
 .nw-card-chars {
   display: inline-flex; flex-wrap: wrap; justify-content: center; row-gap: 6px;
   font-family: 'Consolas', 'Menlo', monospace;
-  font-size: clamp(38px, 4.4vw, 66px); font-weight: 800; letter-spacing: 3px; line-height: 1.15;
+  font-size: clamp(38px, min(4.6vw, 7vh), 80px); font-weight: 800; letter-spacing: 3px; line-height: 1.15;
   max-width: 100%; word-break: break-all;
 }
 .nw-card-chars .ch { color: #64748B; }                                   /* ยังไม่พิมพ์: เทาเข้ม */
@@ -1256,7 +1256,7 @@ body.game-portrait #app { background: linear-gradient(160deg, #0a4a92 0%, #0f7fc
   .nw-score-val { font-size: 20px; }
   .nw-score-lbl { display: none; }
   .combo-badge { min-width: 62px; padding: 5px 8px; font-size: 16px; border-width: 2.5px; border-radius: 11px; box-shadow: 2.5px 2.5px 0 #FF5A5F; }
-  .nw-word-card { border-width: 2.5px; border-radius: 16px; min-height: 60px; height: clamp(68px, 13.5vh, 104px); max-height: 34%; padding: 8px 10px; gap: 5px; box-shadow: 3px 3px 0 #0B0B12, inset 0 -6px 0 rgba(255, 214, 0, .55); background-size: 14px 14px, 100% 100%; }
+  .nw-word-card { flex: 0 1 auto; border-width: 2.5px; border-radius: 16px; min-height: 60px; height: clamp(68px, 13.5vh, 104px); max-height: 34%; padding: 8px 10px; gap: 5px; box-shadow: 3px 3px 0 #0B0B12, inset 0 -6px 0 rgba(255, 214, 0, .55); background-size: 14px 14px, 100% 100%; }
   .nw-card-chars { font-size: 30px; letter-spacing: 2px; }
   .nw-card-chars .ch.now { border-width: 2.5px; border-radius: 7px; box-shadow: 2px 2px 0 #0B0B12; padding: 1px 3px; margin: -4px 0; }
   .game-side.normal-side .round-next { font-size: 11px; padding: 3px 10px; }
