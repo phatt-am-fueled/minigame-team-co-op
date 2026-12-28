@@ -816,7 +816,7 @@ function ensureLobbyPad() {
   padEl = document.createElement('div');
   padEl.className = 'lobby-pad';
   padEl.innerHTML = '<div class="joy" aria-label="จอยเดิน"><div class="joy-knob"></div><span class="joy-ring"></span></div>'
-    + '<button type="button" class="jump-btn" aria-label="กระโดด"><b>⤒</b><span>กระโดด</span></button>';
+    + '<button type="button" class="jump-btn" aria-label="กระโดด"><b class="jump-ico">⤒</b></button>';
   document.body.appendChild(padEl);
   padJoy = padEl.querySelector('.joy');
   padKnob = padEl.querySelector('.joy-knob');
@@ -930,10 +930,12 @@ function ensureHomeAudioTools() {
   const box = document.createElement('div');
   box.className = 'home-audio-tools';
   box.innerHTML = '<button type="button" class="hat-btn hat-mute" aria-label="เปิด/ปิดเสียง" title="ปิดเสียง">' + VOL_ICONS + '</button>'
-    + '<button type="button" class="hat-btn hat-set" aria-label="ตั้งค่าเสียง" title="ตั้งค่าเสียง">⚙</button>';
+    + '<button type="button" class="hat-btn hat-set" aria-label="ตั้งค่าเสียง" title="ตั้งค่าเสียง">⚙</button>'
+    + '<button type="button" class="hat-btn hat-fs" aria-label="เปิดเต็มจอ" title="เปิดเต็มจอ">⛶</button>';
   document.body.appendChild(box);
   box.querySelector('.hat-mute').addEventListener('click', () => { audio.toggle(); refreshAudioIcons(); if (document.getElementById('audio-panel')) renderAudioPanel(); toast(audio.sfxOn || audio.musicOn ? 'เปิดเสียง' : 'ปิดเสียง', 800); });
   box.querySelector('.hat-set').addEventListener('click', () => { if (document.getElementById('audio-panel')) { hideAudioPanel(); return; } showAudioPanel(); refreshAudioIcons(); });
+  box.querySelector('.hat-fs').addEventListener('click', () => { toggleFullscreen(); setTimeout(refreshFsIcons, 150); });
   homeToolsEl = box;
   return box;
 }
@@ -958,6 +960,38 @@ function refreshAudioIcons() {
   });
 }
 function mountHomeAudioTools() { ensureHomeAudioTools(); refreshAudioIcons(); }
+
+// ── ปุ่มเปิดเต็มจอ ⛶: บนมือถือเบราว์เซอร์แถบ URL/เมนูกินพื้นที่ → กดแล้วเต็มจอทันที ──
+function toggleFullscreen() {
+  if (document.fullscreenElement) { document.exitFullscreen().catch(() => {}); }
+  else if (document.documentElement.requestFullscreen) { document.documentElement.requestFullscreen().catch(() => {}); }
+}
+function refreshFsIcons() {
+  const on = !!document.fullscreenElement;
+  document.querySelectorAll('.hat-fs, .fs-btn').forEach((b) => {
+    b.classList.toggle('fs-on', on);
+    b.title = on ? 'ออกจากเต็มจอ' : 'เปิดเต็มจอ';
+  });
+}
+if (typeof document !== 'undefined') document.addEventListener('fullscreenchange', refreshFsIcons);
+let fsLobbyEl = null;
+function updateFsButton() {
+  const sup = !!(document.documentElement && document.documentElement.requestFullscreen);
+  // มือถือ lobby: ปุ่ม ⛶ ลอยมุมขวาบนของฉาก 3D (พื้นที่ว่างเหนือแผง) · หน้า home มีปุ่มในแถวเครื่องมือแล้ว
+  const show = sup && isMobilePortrait() && phase === 'lobby' && !lobbyStart && !lobbyIntro.active;
+  if (!show && !fsLobbyEl) return;
+  if (!fsLobbyEl) {
+    fsLobbyEl = document.createElement('button');
+    fsLobbyEl.type = 'button';
+    fsLobbyEl.className = 'fs-btn';
+    fsLobbyEl.textContent = '⛶';
+    fsLobbyEl.title = 'เปิดเต็มจอ';
+    fsLobbyEl.setAttribute('aria-label', 'เปิดเต็มจอ');
+    fsLobbyEl.addEventListener('click', () => { toggleFullscreen(); setTimeout(refreshFsIcons, 150); });
+    document.body.appendChild(fsLobbyEl);
+  }
+  fsLobbyEl.classList.toggle('on', show);
+}
 
 function renderJoin() {
   lastScreenBefore = 'home';
@@ -3257,6 +3291,7 @@ function animate() {
   updateLobbyPad();
   updateCtrlHint(dt);
   updateHomeAudioTools();
+  updateFsButton();
   if (!boothAnim && (phase === 'home' || phase === 'join' || phase === 'customize')) {
     const kb = Math.min(1, dt * 12);
     boothView.pan += (boothView.panT - boothView.pan) * kb;

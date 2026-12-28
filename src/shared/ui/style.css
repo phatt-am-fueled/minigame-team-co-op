@@ -1,8 +1,9 @@
 /* ── Base ── */
 * { margin: 0; padding: 0; box-sizing: border-box; }
 html, body { width: 100%; height: 100%; overflow: hidden; background: #6d28d9; }
+body { height: 100dvh; }  /* dvh: หักแถบ URL/เมนูเบราว์เซอร์มือถือออกจากความสูงจริง */
 body { font-family: 'Kanit', ui-sans-serif, system-ui, sans-serif; color: #f5f3ff; }
-#app { width: 100%; height: 100%; position: relative; }
+#app { width: 100%; height: 100%; height: 100dvh; position: relative; }
 #canvas { display: block; }
 #ui {
   position: absolute; inset: 0;
@@ -1076,16 +1077,119 @@ body.game-portrait #app { background: linear-gradient(160deg, #2e1065 0%, #4c1d9
 .side-dock .typing-input::placeholder { color: #a78bfa; font-weight: 600; letter-spacing: 0; }
 .side-dock .typing-input:focus { outline: none; border-color: #fde047; box-shadow: 0 0 0 4px rgba(253, 224, 71, .3); }
 
-/* โหมดปกติ: คำที่จะพิมพ์ตัวใหญ่ + ช่องพิมพ์ อยู่ฝั่งขวา */
-.game-side.normal-side { justify-content: center; gap: 18px; padding: 24px 22px; }
-.game-side.normal-side .round-word-box { margin: 0; padding: 0; align-items: stretch; gap: 12px; width: 100%; }
-.game-side.normal-side .round-word-row { flex-direction: column; align-items: flex-start; gap: 8px; }
-.game-side.normal-side .round-chars { font-size: clamp(40px, 4.2vw, 72px); letter-spacing: 2px; line-height: 1.2; word-break: break-word; text-align: left; }
-.game-side.normal-side .round-chars .ch.now { border-bottom-width: 5px; }
-.game-side.normal-side .round-next { font-family: 'Kanit', sans-serif; font-size: 14px; color: #c4b5fd; }
-.game-side.normal-side .time-bar { width: 100%; height: 12px; background: rgba(255,255,255,.25); }
-.game-side.normal-side .timer-text { font-size: clamp(34px, 3vw, 54px); text-align: center; }
-.game-side.normal-side .side-dock { border-top: none; padding-top: 0; }
+/* ═══ โหมดปกติ (พิมพ์เร็ว): แผงขวาสไตล์เกม การ์ดครีมขอบดำ 🎮
+   บน→ล่าง: HUD Bar (เวลา+หลอด / คะแนน / Combo) → การ์ดคำใหญ่ → แท็กคำถัดไป → กล่องพิมพ์ ═══ */
+.game-side.normal-side {
+  background: #FFFDF7; color: #0B0B12;
+  border-left: 4px solid #0B0B12;
+  box-shadow: -8px 0 0 rgba(11, 11, 18, .18), -14px 0 34px rgba(15, 3, 45, .35);
+  justify-content: center; gap: 12px; padding: 14px 16px 14px 14px;
+  font-family: inherit;
+}
+/* HUD Bar: เวลา + หลอดเวลา + คะแนนรวม + ป้าย Combo อยู่บรรทัดเดียวกันบนสุด */
+.nw-hud { flex: 0 0 auto; display: flex; align-items: stretch; gap: 8px; }
+.nw-time {
+  flex: 1 1 auto; min-width: 0;
+  display: flex; align-items: center; gap: 8px;
+  background: #0B0B12; color: #FFD600;
+  border: 3px solid #0B0B12; border-radius: 14px; padding: 8px 12px;
+  box-shadow: 3px 3px 0 #FFD600;
+}
+.nw-time .timer-text { font-size: clamp(22px, 2vw, 30px); font-weight: 900; font-variant-numeric: tabular-nums; color: #fff; text-shadow: none; line-height: 1; }
+.nw-time .timer-text.low { color: #FF5A5F; animation: timeBlink 1s steps(2, start) infinite; }
+@keyframes timeBlink { 50% { opacity: .45; } }
+.nw-time .time-bar {
+  flex: 1 1 auto; min-width: 30px; width: auto; max-width: none; height: 12px;
+  background: rgba(255,255,255,.22); border: 2px solid #0B0B12; border-radius: 999px;
+  box-shadow: inset 0 2px 0 rgba(0,0,0,.35);
+}
+.nw-time .time-bar i { background: linear-gradient(90deg, #FFE23D, #FFD600); }
+.nw-time .time-bar i.low { background: linear-gradient(90deg, #f43f5e, #f97316); }
+.nw-score {
+  flex: 0 0 auto; min-width: 74px;
+  display: flex; align-items: center; gap: 5px;
+  background: #fff; color: #0B0B12;
+  border: 3px solid #0B0B12; border-radius: 14px; padding: 6px 10px;
+  box-shadow: 3px 3px 0 #0B0B12;
+}
+.nw-score-ico { font-size: 17px; line-height: 1; }
+.nw-score-val { font-size: clamp(19px, 1.8vw, 26px); font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; }
+.nw-score-lbl { font-size: 10px; font-weight: 800; color: #64748B; line-height: 1.1; }
+.combo-badge {
+  flex: 0 0 auto; display: none; align-items: center; justify-content: center;
+  min-width: 76px; padding: 6px 10px;
+  background: #FFE23D; color: #0B0B12;
+  border: 3px solid #0B0B12; border-radius: 14px;
+  font-size: 19px; font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums;
+  box-shadow: 3px 3px 0 #FF5A5F;
+  animation: popIn .3s cubic-bezier(.2, 1.4, .4, 1);
+}
+.combo-badge.show { display: flex; }
+@keyframes popIn { 0% { transform: scale(.4); } 100% { transform: scale(1); } }
+
+/* การ์ดคำกลางจอ: ขาว ขอบดำหนา คำใหญ่พิเศษ */
+.nw-word-card {
+  position: relative; flex: 1 1 auto; min-height: 96px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
+  background: #fff; border: 3px solid #0B0B12; border-radius: 22px;
+  box-shadow: 5px 5px 0 #0B0B12, inset 0 -6px 0 rgba(255, 214, 0, .35);
+  padding: 14px 16px;
+}
+.nw-card-chars {
+  display: inline-flex; flex-wrap: wrap; justify-content: center; row-gap: 6px;
+  font-family: 'Consolas', 'Menlo', monospace;
+  font-size: clamp(38px, 4.4vw, 66px); font-weight: 800; letter-spacing: 3px; line-height: 1.15;
+  max-width: 100%; word-break: break-all;
+}
+.nw-card-chars .ch { color: #64748B; }                                   /* ยังไม่พิมพ์: เทาเข้ม */
+.nw-card-chars .ch.done { color: #16C172; animation: chGrow .12s ease; }  /* พิมพ์แล้ว: เขียวสด */
+.nw-card-chars .ch.now {                                                  /* ตัวปัจจุบัน: ไฮไลต์เหลือง */
+  color: #0B0B12; background: #FFE23D; border: 3px solid #0B0B12; border-radius: 9px;
+  padding: 2px 4px; margin: -5px 0; box-shadow: 3px 3px 0 #0B0B12;
+  animation: chPulse .9s ease-in-out infinite;
+}
+@keyframes chGrow { 0% { transform: scale(1.35); } 100% { transform: scale(1); } }
+@keyframes chPulse { 50% { box-shadow: 3px 3px 0 #0B0B12, 0 0 0 6px rgba(255, 226, 61, .4); } }
+.nw-card-chars .ch-hint { font-family: inherit; font-size: 16px; font-weight: 800; }
+
+/* ป้ายแท็กคำถัดไป */
+.round-next {
+  flex: 0 0 auto; font-family: inherit; font-weight: 800;
+  font-size: 13px; color: #0B0B12; letter-spacing: 0;
+  background: #EEF2FF; border: 2px solid #0B0B12; border-radius: 999px;
+  padding: 4px 12px; box-shadow: 2px 2px 0 rgba(11, 11, 18, .35);
+  text-transform: none;
+}
+.nw-word-card .round-next:empty { display: none; }
+
+/* ตัวเลข +N ลอยขึ้นตอนครบคำ */
+.nw-float {
+  position: absolute; right: 14px; top: 10px; z-index: 3;
+  font-size: 22px; font-weight: 900; color: #16C172;
+  animation: floatUp .8s ease-out forwards; pointer-events: none;
+}
+@keyframes floatUp {
+  0% { opacity: 0; transform: translateY(10px) scale(.7); }
+  20% { opacity: 1; transform: translateY(0) scale(1.2); }
+  100% { opacity: 0; transform: translateY(-34px) scale(1); }
+}
+/* การ์ดเด้งขึ้นตอนครบคำ */
+.nw-word-card.pop { animation: cardPop .42s cubic-bezier(.2, 1.5, .4, 1); }
+@keyframes cardPop { 0% { transform: scale(1); } 35% { transform: scale(1.045) translateY(-4px); } 100% { transform: scale(1); } }
+
+/* กล่องพิมพ์สไตล์เกม: ขอบดำหนา + เงาแข็ง · ผิด=สั่น+ขอบแดง */
+.game-side.normal-side .side-dock { border-top: none; padding-top: 2px; }
+.side-dock .typing-word { font-family: inherit; font-weight: 800; color: #475569; font-size: 13px; }
+.game-side.normal-side .typing-input {
+  width: 100%; text-align: center; color: #0B0B12; caret-color: #2D5BFF;
+  font-family: 'Consolas', 'Menlo', monospace; font-size: clamp(17px, 1.8vw, 22px); font-weight: 700;
+  background: #fff; border: 3px solid #0B0B12; border-radius: 14px;
+  padding: 12px 14px; box-shadow: 4px 4px 0 #0B0B12;
+  transition: box-shadow .08s ease, transform .08s ease, border-color .12s ease;
+}
+.game-side.normal-side .typing-input:focus { outline: none; border-color: #2D5BFF; box-shadow: 4px 4px 0 #2D5BFF; transform: translateY(-1px); }
+.game-side.normal-side .typing-input.err { border-color: #FF3B30; box-shadow: 4px 4px 0 #FF3B30; }
+.game-side.normal-side .typing-input::placeholder { color: #94A3B8; font-weight: 600; font-family: inherit; }
 .side-countdown { display: flex; flex-direction: column; gap: 12px; align-items: flex-start; justify-content: center; height: 100%; }
 .side-countdown .side-title { font-size: 26px; }
 .side-sub { font-size: 16px; color: #ddd6fe; line-height: 1.55; }
@@ -1132,12 +1236,25 @@ body.game-portrait #app { background: linear-gradient(160deg, #2e1065 0%, #4c1d9
   .easy-bar { left: 7px; right: 7px; bottom: 2px; height: 3px; }
   .tc-x { width: 24px; height: 24px; margin-top: 0; right: 5px; top: 5px; font-size: 15px; }
   .tier-card.locked .tier-word { padding-right: 26px; }
-  .side-dock { padding-top: 4px; gap: 3px; }
+  .side-dock { padding-top: 2px; gap: 3px; }
   .side-dock .typing-word { font-size: 10.5px; min-height: 14px; }
   .side-dock .typing-input { padding: 6px 10px; font-size: 17px; border-width: 2px; border-radius: 10px; }
-  .game-side.normal-side { justify-content: flex-start; gap: 8px; padding: 10px 14px; }
-  .game-side.normal-side .round-chars { font-size: 34px; }
-  .game-side.normal-side .timer-text { font-size: 28px; }
+  .game-side.normal-side { justify-content: flex-start; gap: 6px; padding: 8px 10px 9px; }
+  .nw-time { padding: 6px 9px; gap: 6px; border-width: 2.5px; border-radius: 11px; box-shadow: 2.5px 2.5px 0 #FFD600; }
+  .nw-time .timer-text { font-size: 20px; }
+  .nw-time .time-bar { height: 9px; border-width: 1.5px; }
+  .nw-score { min-width: 62px; padding: 5px 8px; border-width: 2.5px; border-radius: 11px; box-shadow: 2.5px 2.5px 0 #0B0B12; gap: 4px; }
+  .nw-score-ico { font-size: 14px; }
+  .nw-score-val { font-size: 20px; }
+  .nw-score-lbl { display: none; }
+  .combo-badge { min-width: 62px; padding: 5px 8px; font-size: 16px; border-width: 2.5px; border-radius: 11px; box-shadow: 2.5px 2.5px 0 #FF5A5F; }
+  .nw-word-card { border-width: 2.5px; border-radius: 16px; min-height: 64px; padding: 8px 10px; gap: 5px; box-shadow: 3px 3px 0 #0B0B12, inset 0 -4px 0 rgba(255, 214, 0, .35); }
+  .nw-card-chars { font-size: 30px; letter-spacing: 2px; }
+  .nw-card-chars .ch.now { border-width: 2.5px; border-radius: 7px; box-shadow: 2px 2px 0 #0B0B12; padding: 1px 3px; margin: -4px 0; }
+  .game-side.normal-side .round-next { font-size: 11px; padding: 3px 10px; }
+  .game-side.normal-side .typing-input { padding: 9px 10px; font-size: 18px; border-width: 2.5px; border-radius: 11px; box-shadow: 3px 3px 0 #0B0B12; }
+  .game-side.normal-side .typing-input:focus { box-shadow: 3px 3px 0 #2D5BFF; }
+  .nw-float { font-size: 18px; right: 9px; top: 6px; }
   .side-countdown .side-title { font-size: 18px; }
   .side-sub { font-size: 13px; }
   .screen.game .points-wrap { grid-template-columns: repeat(3, 1fr); gap: 4px; }
@@ -1519,13 +1636,21 @@ body.boss-mode #app { background: linear-gradient(160deg, #4c1d95 0%, #3b0764 55
 
 /* ═══ P0 RESPONSIVE — มือถือแนวตั้ง (≤820px): Lobby + แต่งตัว + modal panels ═══ */
 @media (max-width: 820px) and (orientation: portrait) {
-  /* ── LOBBY: เวที 3D ด้านบน + bottom sheet 58% ── */
+  /* ── LOBBY: เวที 3D ด้านบน + bottom sheet (100dvh − stage) — แผงสูงเต็มพื้นที่จริง ── */
   .lobby-panel {
     top: var(--stage-h, 42dvh); bottom: 0; left: 0; right: 0;
     width: 100%; height: auto; max-height: none;
+    height: calc(100dvh - var(--stage-h, 42dvh));
     border-left: none; border-top: 4px solid var(--ink);
     border-radius: 18px 18px 0 0;
     box-shadow: 0 -5px 0 rgba(11,11,18,.35);
+  }
+  /* แถบเริ่มเกมติดขอบล่างสุดเสมอ (Sticky Bottom) — ไม่ถูกเลื่อน/ไม่โดนแท็บผู้เล่นทับ */
+  .lobby-hud .lp-action {
+    position: sticky; bottom: 0; z-index: 6;
+    flex: 0 0 auto;
+    background: var(--ink);
+    box-shadow: 0 -4px 10px rgba(11, 11, 18, .24);
   }
   .lp-head { padding: 7px 10px; gap: 6px; }
   .room-code { padding: 4px 8px; gap: 5px; border-width: 2px; border-radius: 9px; box-shadow: 2px 2px 0 rgba(255,255,255,.24); }
@@ -1533,7 +1658,8 @@ body.boss-mode #app { background: linear-gradient(160deg, #4c1d95 0%, #3b0764 55
   .room-code b { font-size: 18px; letter-spacing: 1px; }
   .me-name { font-size: 12px; gap: 5px; }
   .gear-btn, .quit-btn { width: 34px; height: 34px; font-size: 14px; border-width: 2.5px; box-shadow: 2px 2px 0 var(--yellow); }
-  .lp-scroll { padding: 8px 10px 10px; gap: 8px; }
+  .lp-scroll { padding: 8px 10px 10px; gap: 10px; }
+  .lp-info-card { flex: 0 0 auto; }
   .lp-modecard { padding: 9px 10px; gap: 6px; border-width: 2.5px; border-radius: 14px; box-shadow: 3px 3px 0 var(--ink); }
   .lp-mc-head { gap: 8px; align-items: center; }
   .lp-modecard .lp-hero-ico { width: 44px; height: 44px; font-size: 23px; border-width: 2.5px; border-radius: 11px; box-shadow: 3px 3px 0 var(--ink); }
@@ -1550,10 +1676,11 @@ body.boss-mode #app { background: linear-gradient(160deg, #4c1d95 0%, #3b0764 55
   .lp-sticker { font-size: 11px; padding: 3px 8px; border-width: 2px; box-shadow: none; transform: none; }
   .lp-card-sub { font-size: 9px; }
   .lp-rules { gap: 4px; }
+  .lp-info-rules, .lp-info-how { max-height: 170px; overflow-y: auto; }
   .lp-rules li { font-size: 11.5px; line-height: 1.35; gap: 5px; }
   .lp-how-card { display: none; }   /* ยุบวิธีเล่นทั่วไปบนมือถือ */
   .team-title { margin-bottom: 4px; }
-  .team-rows { max-height: 180px; gap: 4px; }
+  .team-rows { max-height: none; gap: 4px; }
   .team-row { padding: 4px 6px; font-size: 11.5px; gap: 5px; border-width: 2px; }
   .team-row img { width: 16px; height: 16px; }
   .row-dot { width: 10px; height: 10px; }
@@ -1750,22 +1877,22 @@ body.intro-home .lobby-hud * { pointer-events: none; }   /* กด START ไม�
 .lobby-pad { position: fixed; inset: 0; z-index: 60; pointer-events: none; display: none; }
 .lobby-pad.on { display: block; }
 .lobby-pad .joy {
-  position: absolute; left: 16px;
-  bottom: calc(100dvh - var(--stage-h, 42dvh) + 16px);
-  width: 116px; height: 116px; border-radius: 50%;
-  border: 3px solid #0B0B12; background: rgba(11, 11, 18, 0.24);
-  box-shadow: 0 4px 0 rgba(11, 11, 18, 0.3), inset 0 0 0 3px rgba(255,255,255,0.28);
+  position: absolute; left: 12px;
+  bottom: calc(100dvh - var(--stage-h, 42dvh) + 12px);
+  width: 84px; height: 84px; border-radius: 50%;
+  border: 2.5px solid rgba(11, 11, 18, .8); background: rgba(11, 11, 18, 0.14);
+  box-shadow: 0 3px 0 rgba(11, 11, 18, 0.24), inset 0 0 0 2px rgba(255,255,255,0.18);
   pointer-events: auto; touch-action: none; user-select: none; -webkit-user-select: none;
-  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px);
 }
-.lobby-pad .joy-ring { position: absolute; inset: 16px; border-radius: 50%; border: 2px dashed rgba(255,255,255,0.45); pointer-events: none; }
+.lobby-pad .joy-ring { position: absolute; inset: 11px; border-radius: 50%; border: 1.5px dashed rgba(255,255,255,0.4); pointer-events: none; }
 .lobby-pad .joy-knob {
-  position: absolute; left: 50%; top: 50%; width: 50px; height: 50px; margin: -25px 0 0 -25px;
+  position: absolute; left: 50%; top: 50%; width: 38px; height: 38px; margin: -19px 0 0 -19px;
   border-radius: 50%; background: #FFD600; border: 3px solid #0B0B12;
   box-shadow: 0 3px 0 rgba(11, 11, 18, 0.4); pointer-events: none;
   display: flex; align-items: center; justify-content: center;
 }
-.lobby-pad .joy-knob::after { content: ''; width: 14px; height: 14px; border-radius: 50%; background: rgba(11,11,18,.28); }
+.lobby-pad .joy-knob::after { content: ''; width: 10px; height: 10px; border-radius: 50%; background: rgba(11,11,18,.28); }
 .lobby-pad .joy.drag .joy-knob { box-shadow: 0 1px 0 rgba(11, 11, 18, 0.4); }
 .lobby-pad .jump-btn {
   position: absolute; right: 18px;
@@ -1777,8 +1904,8 @@ body.intro-home .lobby-hud * { pointer-events: none; }   /* กด START ไม�
   pointer-events: auto; touch-action: none; user-select: none; -webkit-user-select: none; cursor: pointer;
   padding: 0;
 }
-.lobby-pad .jump-btn b { font-size: 28px; line-height: 1; margin-top: 2px; }
-.lobby-pad .jump-btn span { font-size: 9.5px; line-height: 1.1; letter-spacing: -0.2px; white-space: nowrap; }
+.lobby-pad .jump-btn b.jump-ico { font-size: 44px; line-height: 1; margin: 0; display: grid; place-items: center; }
+
 .lobby-pad .jump-btn:active { transform: translateY(3px); box-shadow: 0 2px 0 #0B0B12; }
 
 
@@ -1801,7 +1928,7 @@ body.intro-home .lobby-hud * { pointer-events: none; }   /* กด START ไม�
 .lp-modecard .lp-hero-meta .lp-chip { background: #fff; color: #0B0B12; border-color: #0B0B12; box-shadow: 2px 2px 0 rgba(0, 0, 0, .45); }
 .lp-modecard .lp-hero-meta .lp-chip-hot { background: var(--pm-accent); color: var(--pm-accent-ink); }
 
-/* กล่องข้อมูลแบบแท็บ (กติกา | วิธีเล่น) */
+/* กล่องข้อมูลแบบแท็บ (ผู้เล่น | กติกา | วิธีเล่น) */
 .lp-info-tabs { display: flex; gap: 6px; margin-bottom: 9px; }
 .lp-info-tab {
   flex: 1 1 0; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
@@ -1811,6 +1938,14 @@ body.intro-home .lobby-hud * { pointer-events: none; }   /* กด START ไม�
   cursor: pointer; transition: transform .1s ease, background .12s ease, box-shadow .1s ease;
 }
 .lp-info-tab:hover { background: #f1f5f9; }
+.lp-info-tab .lt-count {
+  font-style: normal; flex: 0 0 auto;
+  background: #0B0B12; color: #FFD600;
+  font-size: 10px; font-weight: 900; line-height: 1;
+  padding: 3px 6px; border-radius: 999px;
+}
+.lp-info-tab.sel .lt-count { background: #fff; color: #0B0B12; }
+.lp-info-pane.lp-info-players { display: flex; flex-direction: column; }
 .lp-info-tab.sel { background: var(--yellow); transform: translate(1px, 1px); box-shadow: 0 0 0 #0B0B12; }
 .lp-info-pane[hidden] { display: none !important; }
 .lp-info-card { padding-bottom: 12px; }
@@ -1981,8 +2116,21 @@ body.intro-home .lobby-hud * { pointer-events: none; }   /* กด START ไม�
 /* หน้า home: แผงขวาโปร่งให้ลากกล้องได้ ยกเว้นตัวฟอร์ม/ปุ่ม */
 #ui > .screen.home .home-panel { pointer-events: none; }
 #ui > .screen.home .home-panel .home-form { pointer-events: auto; }
+.hat-fs, .fs-btn { font-family: inherit; }
+.hat-fs.fs-on { background: #00E39A; }
+.fs-btn {
+  position: fixed; top: 10px; right: 10px; z-index: 420;
+  display: none; width: 40px; height: 40px; place-items: center;
+  background: rgba(11, 11, 18, 0.55); color: #fff;
+  border: 2.5px solid rgba(255,255,255,.85); border-radius: 12px;
+  font-size: 19px; font-weight: 900; line-height: 1; cursor: pointer;
+  backdrop-filter: blur(3px); padding: 0;
+}
+.fs-btn.on { display: grid; }
+.fs-btn.fs-on { background: #00E39A; color: #0B0B12; border-color: #0B0B12; }
 @media (max-width: 820px) {
-  .home-audio-tools { top: 10px; right: 10px; gap: 7px; }
+  .home-audio-tools { top: 10px; right: 46px; gap: 7px; }
+  .home-audio-tools .hat-fs { display: grid; }
 }
 
 

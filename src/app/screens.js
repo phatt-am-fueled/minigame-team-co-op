@@ -394,49 +394,65 @@ export function lobbyHud({ players, room, me, myReady = false, teamMode = false,
   modeCard.append(mcHead, metaRow);
   scroll.appendChild(modeCard);
 
-  // ── 3) Tabbed info box: กติกา (ค่าเริ่มต้น) | วิธีเล่น ──
+  // ── 3) Tabbed info box: ผู้เล่น (ค่าเริ่มต้น) | กติกา | วิธีเล่น — ผู้เล่นเห็นเพื่อนในห้อง+สถานะพร้อมก่อนกติกาที่ซ้ำ ๆ ──
   const infoCard = el('section', 'lp-card lp-info-card');
   const tabBar = el('div', 'lp-info-tabs');
   tabBar.setAttribute('role', 'tablist');
-  const tabRules = el('button', 'lp-info-tab sel', 'กติกา');
-  tabRules.type = 'button'; tabRules.setAttribute('role', 'tab'); tabRules.setAttribute('aria-selected', 'true');
-  const tabHow = el('button', 'lp-info-tab', 'วิธีเล่น');
-  tabHow.type = 'button'; tabHow.setAttribute('role', 'tab'); tabHow.setAttribute('aria-selected', 'false');
-  tabBar.append(tabRules, tabHow);
+  const mkTab = (id, label, count) => {
+    const t = el('button', 'lp-info-tab', '');
+    t.type = 'button'; t.setAttribute('role', 'tab');
+    t.dataset.tab = id;
+    t.appendChild(el('span', 'lt-name', label));
+    let cntEl = null;
+    if (count !== undefined) {
+      cntEl = el('i', 'lt-count', count);
+      t.appendChild(cntEl);
+    }
+    tabBar.appendChild(t);
+    return { btn: t, countEl: cntEl };
+  };
+  const tabPlayers = mkTab('players', 'ผู้เล่น', '0/12');
+  tabPlayers.btn.classList.add('sel');
+  tabPlayers.btn.setAttribute('aria-selected', 'true');
+  const tabRules = mkTab('rules', 'กติกา');
+  const tabHow = mkTab('how', 'วิธีเล่น');
+
+  // แท็บผู้เล่น: หัว + ตารางรายชื่อ (เหมือนการ์ดเดิม แต่ย้ายเข้าแท็บ)
+  const panePlayers = el('div', 'lp-info-pane lp-info-players');
+  const teamTitle = el('div', 'team-title');
+  teamTitle.append(el('span', 'tt-main', 'ผู้เล่น'), el('span', 'tt-ready', 'พร้อม 0/0'));
+  const rowsWrap = el('div', 'team-rows');
+  panePlayers.append(teamTitle, rowsWrap);
   const rulesPane = el('div', 'lp-info-pane lp-info-rules');
+  rulesPane.hidden = true;
   const rulesUl = el('ul', 'lp-rules');
   rulesPane.appendChild(rulesUl);
   const howPane = el('div', 'lp-info-pane lp-info-how');
   howPane.hidden = true;
   const howOl = el('ol', 'lp-steps');
   howPane.appendChild(howOl);
-  infoCard.append(tabBar, rulesPane, howPane);
+  infoCard.append(tabBar, panePlayers, rulesPane, howPane);
   scroll.appendChild(infoCard);
-  const setInfoTab = (tab) => {
-    const isHow = tab === 'how';
-    tabRules.classList.toggle('sel', !isHow);
-    tabHow.classList.toggle('sel', isHow);
-    tabRules.setAttribute('aria-selected', String(!isHow));
-    tabHow.setAttribute('aria-selected', String(isHow));
-    rulesPane.hidden = isHow;
-    howPane.hidden = !isHow;
-    root._infoTab = isHow ? 'how' : 'rules';
-  };
-  tabRules.addEventListener('click', () => setInfoTab('rules'));
-  tabHow.addEventListener('click', () => setInfoTab('how'));
-  root._infoTab = 'rules';
-
-  // ── 4) Players box (กล่องรายชื่อผู้เล่น — ขยายได้เต็มที่) ──
-  const team = el('section', 'lp-card team-list');
-  const teamTitle = el('div', 'team-title');
-  teamTitle.append(el('span', 'tt-main', 'ผู้เล่น'), el('span', 'tt-ready', 'พร้อม 0/0'));
-  const rowsWrap = el('div', 'team-rows');
-  team.append(teamTitle, rowsWrap);
-  root._teamList = team;
+  root._teamList = panePlayers;
   root._teamMode = teamMode;
   root._bossMode = bossMode;
-  appendTeamRows(team, players, teamMode, bossMode);
-  scroll.appendChild(team);
+  root._playersTabCount = tabPlayers.countEl;
+  appendTeamRows(panePlayers, players, teamMode, bossMode);
+  const setInfoTab = (tab) => {
+    for (const [id, t] of [['players', tabPlayers], ['rules', tabRules], ['how', tabHow]]) {
+      const sel = id === tab;
+      t.btn.classList.toggle('sel', sel);
+      t.btn.setAttribute('aria-selected', String(sel));
+    }
+    panePlayers.hidden = tab !== 'players';
+    rulesPane.hidden = tab !== 'rules';
+    howPane.hidden = tab !== 'how';
+    root._infoTab = tab;
+  };
+  tabPlayers.btn.addEventListener('click', () => setInfoTab('players'));
+  tabRules.btn.addEventListener('click', () => setInfoTab('rules'));
+  tabHow.btn.addEventListener('click', () => setInfoTab('how'));
+  root._infoTab = 'players';
 
   panel.appendChild(scroll);
 
@@ -569,6 +585,11 @@ export function refreshLobbyHud(hud, { me, players, myReady = false, teamMode = 
   if (mode) refreshLobbyModeInfo(hud, mode, settings);
   const team = hud._teamList;
   if (team) appendTeamRows(team, players, teamMode, bossMode);
+  if (hud._playersTabCount) {
+    const shown = players.filter((p) => !p.isBot).length;
+    const txt = shown + '/12';
+    if (hud._playersTabCount.textContent !== txt) hud._playersTabCount.textContent = txt;
+  }
 
   const total = Math.max(1, players.length);
   const readyCount = players.filter((p) => p.ready).length;
@@ -654,6 +675,7 @@ export function gameScreen({ players, cards, round, state, countdown, me, specta
     // ── การ์ดรายคน (คะแนน หรือ HP) ──
     const pointsWrap = el('div', 'points-wrap' + (isAttack ? ' attack-points' : ''));
     for (const p of (isAttack ? round.players : players)) {
+      if (!isAttack && !me.spectator && p.id === 'you') continue;   // คะแนนของเราอยู่ใน HUD ฝั่งขวาแล้ว
       const c = el('div', 'point-card');
       c.style.setProperty('--c', p.color);
       c.appendChild(emojiImg(p.emoji, { color: p.faceTint, size: 16 }));
@@ -753,9 +775,11 @@ export function gameScreen({ players, cards, round, state, countdown, me, specta
       side._timerFill = tFill;
       root.appendChild(side);
     } else if (state === 'playing') {
-      // ── โหมดปกติ: คำที่จะพิมพ์ + ช่องพิมพ์ อยู่ฝั่งขวาของจอ ──
+      // ── โหมดปกติ: HUD เวลา/คะแนน/คอมโบ → การ์ดคำใหญ่ → ช่องพิมพ์ (ฝั่งขวา) ──
       const side = el('div', 'game-side normal-side');
-      side.appendChild(roundWordUI(round, false));
+      const box = roundWordUI(round, false);
+      side.appendChild(box._hud);
+      side.appendChild(box._card);
       const dock = el('div', 'side-dock');
       const wordHint = el('div', 'typing-word', '🎯 พิมพ์คำในแผงนี้ให้ครบ!');
       dock.appendChild(wordHint);
@@ -764,10 +788,12 @@ export function gameScreen({ players, cards, round, state, countdown, me, specta
       input.autocapitalize = 'off';
       input.autocomplete = 'off';
       input.spellcheck = false;
-      input.placeholder = 'พิมพ์ตรงนี้';
+      input.placeholder = 'พิมพ์ตรงนี้…';
       dock.appendChild(input);
       side.appendChild(dock);
       root._typingUI = { word: wordHint, input };
+      root._nw = { card: box._card, comboEl: box._combo, scoreEl: box._score, chars: box._chars, next: box._next, fill: box._fill, timer: box._timer, lastWord: box._lastWord };
+      root._comboN = 0;
       root.appendChild(side);
     } else {
       const side = el('div', 'game-side normal-side');
@@ -852,35 +878,50 @@ export function gameScreen({ players, cards, round, state, countdown, me, specta
 
 function roundWordUI(round, isAttack = false) {
   const c = el('div', 'round-word-box');
-  const wordRow = el('div', 'round-word-row');
-  const chars = el('span', 'round-chars');
+
+  // ── HUD แถบบน: เวลา + หลอดเวลา ⏱ | คะแนนรวม ⭐ | ป้าย Combo 🔥 ──
+  const hud = el('div', 'nw-hud');
+  const timeBox = el('div', 'nw-time');
+  const timer = el('span', 'timer-text', isAttack ? '3:00' : '60s');
+  const tBar = el('div', 'time-bar');
+  const tFill = el('i', null);
+  tFill.style.width = '100%';
+  tBar.appendChild(tFill);
+  timeBox.append(timer, tBar);
+  hud.appendChild(timeBox);
+  const scoreBox = el('div', 'nw-score');
+  scoreBox.appendChild(el('span', 'nw-score-ico', '⭐'));
+  const scoreVal = el('b', 'nw-score-val', '0');
+  scoreBox.appendChild(scoreVal);
+  scoreBox.appendChild(el('span', 'nw-score-lbl', 'คะแนน'));
+  hud.appendChild(scoreBox);
+  const combo = el('div', 'combo-badge', '');
+  hud.appendChild(combo);
+  c._hud = hud;
+
+  // ── การ์ดคำกลาง: ตัวอักษรสีตามสถานะ + แท็กคำถัดไป ──
+  const card = el('div', 'nw-word-card');
+  const wordRow = el('span', 'nw-card-chars');
   const word = round.currentWord('you');
   const prog = isAttack ? round.progress('you') : round.charCount.you;
   if (word) {
     for (let i = 0; i < word.length; i++) {
-      chars.appendChild(el('span', 'ch' + (i < prog ? ' done' : i === prog ? ' now' : ''), word[i]));
+      wordRow.appendChild(el('span', 'ch' + (i < prog ? ' done' : i === prog ? ' now' : ''), word[i]));
     }
   } else if (isAttack) {
-    chars.appendChild(el('span', 'ch-hint', 'เลือกคำด้านล่าง (กด 1-5) แล้วพิมพ์เลย!'));
+    wordRow.appendChild(el('span', 'ch-hint', 'เลือกคำด้านล่าง (กด 1-5) แล้วพิมพ์เลย!'));
   }
-  wordRow.appendChild(chars);
-  if (!isAttack) {
-    wordRow.appendChild(el('span', 'round-next', ''));
-  }
-  c.appendChild(wordRow);
+  card.appendChild(wordRow);
+  const next = el('span', 'round-next', '');
+  card.appendChild(next);
+  c._card = card;
 
-  const bar = el('div', 'time-bar');
-  const fill = el('i', null);
-  fill.style.width = '100%';
-  bar.appendChild(fill);
-  c.appendChild(bar);
-  const timer = el('span', 'timer-text', isAttack ? '3:00' : '60s');
-  c.appendChild(timer);
-
-  c._chars = chars;
-  c._next = c.querySelector('.round-next');
-  c._fill = fill;
+  c._chars = wordRow;
+  c._next = next;
+  c._fill = tFill;
   c._timer = timer;
+  c._score = scoreVal;
+  c._combo = combo;
   c._isAttack = isAttack;
   c._lastWord = word || '';
   c._snap = '';
@@ -1694,30 +1735,64 @@ export function refreshHUD(uiRoot, { round }) {
       if (st) sc.textContent = String(st.score);
     }
   }
-  const box = screen.querySelector('.round-word-box');
-  if (box && !screen.classList.contains('spectating')) {
+  const nw = screen._nw;
+  if (nw && !screen.classList.contains('spectating')) {
     const word = round.currentWord('you');
     if (word) {
-      const chars = box._chars;
-      if (chars && (box._lastWord !== word || chars.childElementCount !== word.length)) {
-        box._lastWord = word;
+      const chars = nw.chars;
+      const prog = round.charCount.you;
+      if (chars && (nw.lastWord !== word || chars.childElementCount !== word.length)) {
+        nw.lastWord = word;
         chars.replaceChildren();
         for (let i = 0; i < word.length; i++) {
-          chars.appendChild(el('span', 'ch' + (i < round.charCount.you ? ' done' : i === round.charCount.you ? ' now' : ''), word[i]));
+          chars.appendChild(el('span', 'ch' + (i < prog ? ' done' : i === prog ? ' now' : ''), word[i]));
         }
       } else if (chars) {
         for (let i = 0; i < word.length; i++) {
-          const cls = i < round.charCount.you ? 'ch done' : i === round.charCount.you ? 'ch now' : 'ch';
+          const cls = i < prog ? 'ch done' : i === prog ? 'ch now' : 'ch';
           if (chars.children[i] && chars.children[i].className !== cls) chars.children[i].className = cls;
         }
       }
-      box._next.textContent = 'ถัดไป: ' + (round.stream[round.wordIdx.you + 1] || '—');
+      const nxt = round.stream[round.wordIdx.you + 1];
+      const tagTxt = nxt ? ('ถัดไป: ' + nxt) : '';
+      if (nw.next.textContent !== tagTxt) nw.next.textContent = tagTxt;
     }
     const pct = Math.max(0, round.timeLeft / round.duration);
-    box._fill.style.width = (pct * 100) + '%';
-    box._fill.classList.toggle('low', pct < 0.25);
-    box._timer.textContent = Math.max(0, Math.ceil(round.timeLeft)) + 's';
+    nw.fill.style.width = (pct * 100) + '%';
+    nw.fill.classList.toggle('low', pct < 0.25);
+    const t0 = Math.max(0, Math.ceil(round.timeLeft));
+    nw.timer.textContent = (t0 < 10 ? '⏱ 0' : '⏱ ') + t0 + 's';
+    nw.timer.classList.toggle('low', t0 <= 10);
+    if (round.stats && round.stats.you) {
+      const sc = String(round.stats.you.score);
+      if (nw.scoreEl.textContent !== sc) nw.scoreEl.textContent = sc;
+    }
   }
+  // Combo badge (โหมดปกติ): อิงจาก _comboN ที่ bindTyping นับไว้
+  if (screen._nw && screen._nw.comboEl) {
+    const combo = typeof screen._comboN === 'number' ? screen._comboN : 0;
+    updateComboBadge(screen, combo);
+  }
+}
+
+function updateComboBadge(root, combo) {
+  const el = root._nw && root._nw.comboEl;
+  if (!el) return;
+  const show = combo >= 2;
+  el.classList.toggle('show', show);
+  if (show) el.textContent = 'x' + combo + ' 🔥';
+}
+function popWordCard(root, gain) {
+  const card = root._nw && root._nw.card;
+  if (!card) return;
+  card.classList.remove('pop');
+  void card.offsetWidth;
+  card.classList.add('pop');
+  setTimeout(() => card.classList.remove('pop'), 420);
+  // ตัวเลขคะแนนลอยขึ้น
+  const f = el('span', 'nw-float', '+' + gain);
+  card.appendChild(f);
+  setTimeout(() => f.remove(), 850);
 }
 
 export function bindTyping(root, round, onSync = null) {
@@ -1830,11 +1905,22 @@ export function bindTyping(root, round, onSync = null) {
       const ok = round.typeChar('you', ch);
       if (ok) {
         // ครบคำ → ล้างบัฟเฟอร์รอคำถัดไปทันที (ตัวอักษรที่เหลือในชุดเดียวกันจะเริ่มคำใหม่)
-        if (round.currentWord('you') !== beforeWord) { sfx.correct(); buf = ''; }
+        if (round.currentWord('you') !== beforeWord) {
+          sfx.correct(); buf = '';
+          if (!isAttack) {
+            root._comboN = (root._comboN || 0) + 1;
+            updateComboBadge(root, root._comboN);
+            popWordCard(root, beforeWord.length + 1);
+          }
+        }
         else { sfx.typeChar(); buf += ch; }
       } else {
-        // ตัวอักษรผิด: ไม่เก็บลงช่อง (เกมไม่นับความคืบหน้า) + สั่นเตือน
+        // ตัวอักษรผิด: ไม่เก็บลงช่อง (เกมไม่นับความคืบหน้า) + สั่นเตือน + ขอบแดงชั่วคราว + คอมโบแตก
         shakeInput();
+        input.classList.add('err');
+        clearTimeout(input._errT);
+        input._errT = setTimeout(() => input.classList.remove('err'), 420);
+        if (!isAttack) { root._comboN = 0; updateComboBadge(root, 0); }
         sfx.wrong();
       }
     }
