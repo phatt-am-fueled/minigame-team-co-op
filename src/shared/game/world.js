@@ -13,66 +13,429 @@ export const PODS = Array.from({ length: 10 }, (_, i) => {
 // ── สนามแข่งแนวตั้ง (portrait): กว้าง 10.4 ลึก 17.6 วางกลางลานม่วง 16×26 ──
 export const ARENA = { w: 10.4, d: 17.6, gw: 16, gd: 26 };
 
-// ── บอส 3D ของโหมด Fight Boss (จอมมารม่วงเขาทอง) ──
+// ── บอส 3D ของโหมด Fight Boss: "จอมมารทะเล | Kraken King" — ธีมทะเลเขตร้อนเดียวกับ lobby ──
+// สี: ตัวเขียวทะเลเข้ม #0f7f8c, ครีบ/หนวดปะการัง #ff6255, ท้องครีม, มงกุฎทอง, หนวดดูดสีครีม
 export const BOSS_POS = { x: 0, y: 2.4, z: -10.6 };
+// โซนหลบฝั่งซ้ายของโหมด Fight Boss — สี่เหลี่ยมผืนผ้าแนวกว้าง 5.3 × 3.7 (ขยับซ้าย-ขวาได้เยอะ หลบเลเซอร์/ระเบิด/กระสุน/คลื่นได้สบาย)
+// ใช้ร่วมกับ BOSS_TUNE (ขอบเขตการเคลื่อนที่) และแผ่นพื้นโซนในฉาก 3D
+export const BOSS_ZONE = { x0: -4.85, x1: 0.45, z0: -6.85, z1: -3.15 };
+// แท่นไม้ฝั่งขวา (ทีมโจมตี) ของโหมด Fight Boss — กระดานไม้เล็กสำหรับยืนทำภารกิจ (ไม่ให้ลอยน้ำตอนตัดดาดฟ้าหลักออก)
+export const BOSS_ATTACK_BOARD = { x0: 1.5, x1: 4.4, z0: -6.9, z1: -0.9 };
 function buildBoss() {
   const g = new THREE.Group();
   g.name = 'boss';
   g.position.set(BOSS_POS.x, BOSS_POS.y, BOSS_POS.z);
-  const bodyMat = new THREE.MeshStandardMaterial({ color: '#7c3aed', roughness: 0.5 });
-  const darkMat = new THREE.MeshStandardMaterial({ color: '#4c1d95', roughness: 0.55 });
-  const bellyMat = new THREE.MeshStandardMaterial({ color: '#c4b5fd', roughness: 0.6 });
-  const goldMat = new THREE.MeshStandardMaterial({ color: '#fbbf24', roughness: 0.3, metalness: 0.45, emissive: '#f59e0b', emissiveIntensity: 0.25 });
-  const whiteMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.35 });
-  const hornMat = new THREE.MeshStandardMaterial({ color: '#fde047', roughness: 0.35 });
-  const body = new THREE.Mesh(new THREE.SphereGeometry(2.15, 32, 24), bodyMat);
-  body.scale.set(1.12, 1.0, 0.92); body.castShadow = true; body.receiveShadow = true; g.add(body);
-  const belly = new THREE.Mesh(new THREE.SphereGeometry(1.45, 24, 18), bellyMat);
-  belly.scale.set(1.0, 0.82, 0.42); belly.position.set(0, -0.5, 1.62); g.add(belly);
+
+  const skin = new THREE.MeshStandardMaterial({ color: '#0f7f8c', roughness: 0.5 });
+  const skinD = new THREE.MeshStandardMaterial({ color: '#0a5a68', roughness: 0.55 });
+  const skinL = new THREE.MeshStandardMaterial({ color: '#1fa9b3', roughness: 0.48 });
+  const coral = new THREE.MeshStandardMaterial({ color: '#ff6255', roughness: 0.5 });
+  const coralD = new THREE.MeshStandardMaterial({ color: '#d9433a', roughness: 0.55 });
+  const cream = new THREE.MeshStandardMaterial({ color: '#fde9c0', roughness: 0.6 });
+  const wood = new THREE.MeshStandardMaterial({ color: '#8a5a2b', roughness: 0.8 });
+  const woodD = new THREE.MeshStandardMaterial({ color: '#5f3a1a', roughness: 0.85 });
+  const gold = new THREE.MeshStandardMaterial({ color: '#fbbf24', roughness: 0.3, metalness: 0.45, emissive: '#f59e0b', emissiveIntensity: 0.25 });
+  const white = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.35 });
+  const dark = new THREE.MeshStandardMaterial({ color: '#0b2530', roughness: 0.5 });
+
+  // ── หัว/ลำตัว: โดมทะเล + หน้าท้องครีม ──
+  const body = new THREE.Mesh(new THREE.SphereGeometry(2.05, 36, 26), skin);
+  body.scale.set(1.12, 1.05, 0.94); body.castShadow = true; body.receiveShadow = true; g.add(body);
+  // ครีบหลังสีปะการัง 3 อัน
+  for (const [fx, fy, fs, rz] of [[0, 2.05, 1.0, 0], [-0.72, 1.82, 0.8, 0.38], [0.72, 1.82, 0.8, -0.38]]) {
+    const fin = new THREE.Mesh(new THREE.ConeGeometry(0.36 * fs, 0.98 * fs, 4), coralD);
+    fin.position.set(fx, fy, -1.15 + Math.abs(fx) * 0.35);
+    fin.rotation.z = rz; fin.scale.z = 0.42; fin.castShadow = true; g.add(fin);
+  }
+  // ตุ่ม/เกล็ดนูนบนหัว (skinL)
+  for (const [sx, sy, sz, r] of [[-1.45, 0.85, 0.35, 0.22], [1.4, 0.98, 0.22, 0.19], [-0.85, 1.62, -0.28, 0.24], [0.9, 1.68, -0.34, 0.2], [1.68, 0.22, 0.25, 0.17], [-1.7, 0.18, 0.22, 0.16]]) {
+    const bump = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 10), skinL);
+    bump.position.set(sx, sy, sz); g.add(bump);
+  }
+  // หน้าอก/ท้องครีม
+  const belly = new THREE.Mesh(new THREE.SphereGeometry(1.52, 28, 20), cream);
+  belly.scale.set(1.03, 0.84, 0.46); belly.position.set(0, -0.52, 1.52); g.add(belly);
+
+  // ── หน้ากากทิกิไม้บนหน้าผาก (ลายเดียวกับซุ้ม/โทเท็ม) ──
+  const mask = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.5, 0.24), wood);
+  mask.position.set(0, 1.18, 1.68); mask.rotation.x = -0.14; mask.castShadow = true; g.add(mask);
+  const maskEdge = new THREE.Mesh(new THREE.BoxGeometry(2.42, 0.1, 0.28), gold);
+  maskEdge.position.set(0, 1.44, 1.66); maskEdge.rotation.x = -0.14; g.add(maskEdge);
+  for (let k = -2; k <= 2; k++) {
+    const stud = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.26, 4), k % 2 ? coral : gold);
+    stud.position.set(k * 0.44, 1.16, 1.83); stud.rotation.x = Math.PI / 2; stud.rotation.y = Math.PI / 4; g.add(stud);
+  }
+
+  // ── ตา + คิ้วโกรธ + เขี้ยว/เขาโค้ง ──
   for (const sx of [-1, 1]) {
-    const horn = new THREE.Mesh(new THREE.ConeGeometry(0.34, 1.15, 14), hornMat);
-    horn.position.set(sx * 1.38, 1.78, 0.15); horn.rotation.z = -sx * 0.42; horn.castShadow = true; g.add(horn);
-    const arm = new THREE.Mesh(new THREE.SphereGeometry(0.72, 18, 14), darkMat);
-    arm.scale.set(1.0, 0.9, 0.9); arm.position.set(sx * 2.3, -0.35, 0.25); arm.castShadow = true; g.add(arm);
-    for (let k = 0; k < 3; k++) {
-      const claw = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.5, 8), whiteMat);
-      claw.position.set(sx * (2.35 + k * 0.14), -0.92, 0.72 - k * 0.2); claw.rotation.x = 0.5; claw.rotation.z = -sx * 0.2; g.add(claw);
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.54, 22, 16), white);
+    eye.scale.set(1, 1.1, 0.5); eye.position.set(sx * 0.82, 0.3, 1.76); g.add(eye);
+    const iris = new THREE.Mesh(new THREE.SphereGeometry(0.28, 16, 12), new THREE.MeshStandardMaterial({ color: '#ffb703', emissive: '#ff8a00', emissiveIntensity: 0.5, roughness: 0.3 }));
+    iris.scale.set(1, 1, 0.5); iris.position.set(sx * 0.78, 0.26, 2.02); g.add(iris);
+    const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 10), dark);
+    pupil.position.set(sx * 0.76, 0.24, 2.15); g.add(pupil);
+    const glint = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 6), new THREE.MeshBasicMaterial({ color: '#ffffff', fog: false }));
+    glint.position.set(sx * 0.69, 0.37, 2.24); g.add(glint);
+    const brow = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.24, 0.2), coral);
+    brow.position.set(sx * 0.82, 0.96, 1.96); brow.rotation.z = sx * 0.36; brow.rotation.x = -0.16; g.add(brow);
+    // เขาโค้งแบบงาช้างทะเล
+    const horn = new THREE.Mesh(new THREE.ConeGeometry(0.3, 1.15, 12), cream);
+    horn.position.set(sx * 1.42, 1.72, 0.18); horn.rotation.z = -sx * 0.52; horn.castShadow = true; g.add(horn);
+    // ปุ่มหนวด/กระพุ้งแก้ม
+    const cheek = new THREE.Mesh(new THREE.SphereGeometry(0.38, 14, 12), skinD);
+    cheek.scale.set(1, 0.8, 0.7); cheek.position.set(sx * 1.62, -0.25, 1.05); g.add(cheek);
+  }
+  // ปากกว้าง + เขี้ยว
+  const mouth = new THREE.Mesh(new THREE.SphereGeometry(0.82, 22, 14), dark);
+  mouth.scale.set(1.28, 0.5, 0.34); mouth.position.set(0, -0.46, 1.86); g.add(mouth);
+  for (const sx of [-1, 1]) {
+    const fangT = new THREE.Mesh(new THREE.ConeGeometry(0.15, 0.46, 8), white);
+    fangT.position.set(sx * 0.5, -0.3, 2.04); fangT.rotation.x = Math.PI; g.add(fangT);
+    const fangB = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.34, 8), white);
+    fangB.position.set(sx * 0.86, -0.58, 1.99); g.add(fangB);
+  }
+  // ลิ้น/ในปากสีปะการัง
+  const tongue = new THREE.Mesh(new THREE.SphereGeometry(0.42, 14, 10), coralD);
+  tongue.scale.set(1.15, 0.35, 0.3); tongue.position.set(0, -0.68, 1.92); g.add(tongue);
+
+  // ── มงกุฎทอง + อัญมณีทะเล (เทอร์ควอยซ์/ปะการัง) ──
+  const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 0.58, 0.46, 10), gold);
+  crown.position.set(0, 2.46, 0.16); crown.rotation.y = Math.PI / 10; crown.castShadow = true; g.add(crown);
+  for (let k = 0; k < 10; k++) {
+    const ang = (k / 10) * Math.PI * 2;
+    const spike = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.42, 6), gold);
+    spike.position.set(Math.sin(ang) * 0.66, 2.86, 0.16 + Math.cos(ang) * 0.66); g.add(spike);
+  }
+  const gemT = new THREE.Mesh(new THREE.SphereGeometry(0.18, 14, 12), new THREE.MeshStandardMaterial({ color: '#2dd4bf', emissive: '#14b8a6', emissiveIntensity: 0.7, roughness: 0.25 }));
+  gemT.position.set(0, 2.46, 0.89); g.add(gemT);
+  for (const sx of [-1, 1]) {
+    const gemC = new THREE.Mesh(new THREE.SphereGeometry(0.11, 12, 10), new THREE.MeshStandardMaterial({ color: '#ff6255', emissive: '#ff3b30', emissiveIntensity: 0.6, roughness: 0.3 }));
+    gemC.position.set(sx * 0.5, 2.6, 0.72); g.add(gemC);
+  }
+
+  // ── หนวดยักษ์ 6 เส้น (ปะการัง + ตุ่มดูดครีม) ขยับเบา ๆ ใน updateBoss ──
+  const tentacles = [];
+  const addTentacle = (bx, by, bz, ctrl, radius, phase, mat) => {
+    const base = new THREE.Vector3(bx, by, bz);
+    const grp = new THREE.Group();
+    grp.position.copy(base);
+    const curve = new THREE.CatmullRomCurve3(ctrl.map((p) => new THREE.Vector3(p[0], p[1], p[2]).sub(base)));
+    const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 30, radius, 9, false), mat);
+    tube.castShadow = true; grp.add(tube);
+    const tip = new THREE.Mesh(new THREE.SphereGeometry(radius * 0.92, 12, 10), mat);
+    tip.position.copy(curve.getPoint(1)); grp.add(tip);
+    for (const k of [0.4, 0.62, 0.84]) {
+      const pt = curve.getPoint(k);
+      const s1 = new THREE.Mesh(new THREE.SphereGeometry(radius * 0.36, 8, 6), cream);
+      s1.position.copy(pt); s1.position.z += radius * 0.8; s1.position.y += radius * 0.12; grp.add(s1);
+      if (k < 0.7) {
+        const s2 = new THREE.Mesh(new THREE.SphereGeometry(radius * 0.3, 8, 6), cream);
+        s2.position.copy(pt); s2.position.z += radius * 0.62; s2.position.x += (bx < 0 ? -1 : 1) * radius * 0.55; grp.add(s2);
+      }
     }
-    const wing = new THREE.Mesh(new THREE.ConeGeometry(0.95, 2.1, 4), darkMat);
-    wing.scale.set(1, 1, 0.16);
-    wing.position.set(sx * 2.15, 0.85, -0.95); wing.rotation.z = sx * 0.75; wing.rotation.y = sx * 0.35; wing.castShadow = true; g.add(wing);
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.5, 20, 16), whiteMat);
-    eye.scale.set(1, 1.12, 0.5); eye.position.set(sx * 0.82, 0.42, 1.78); g.add(eye);
-    const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.22, 14, 10), new THREE.MeshStandardMaterial({ color: '#111827', roughness: 0.3 }));
-    pupil.position.set(sx * 0.78, 0.38, 2.06); g.add(pupil);
-    const glint = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), new THREE.MeshBasicMaterial({ color: '#ffffff', fog: false }));
-    glint.position.set(sx * 0.73, 0.5, 2.24); g.add(glint);
-    const brow = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.2, 0.16), new THREE.MeshStandardMaterial({ color: '#2e1065', roughness: 0.5 }));
-    brow.position.set(sx * 0.82, 1.02, 1.98); brow.rotation.z = sx * 0.38; g.add(brow);
-    const fang = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.42, 8), whiteMat);
-    fang.position.set(sx * 0.42, -0.42, 1.95); fang.rotation.x = Math.PI; g.add(fang);
-  }
-  const mouth = new THREE.Mesh(new THREE.SphereGeometry(0.72, 18, 12), new THREE.MeshStandardMaterial({ color: '#1e1b4b', roughness: 0.6 }));
-  mouth.scale.set(1.1, 0.42, 0.34); mouth.position.set(0, -0.62, 1.78); g.add(mouth);
-  const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.5, 0.42, 8), goldMat);
-  crown.position.set(0, 2.32, 0.2); crown.rotation.y = Math.PI / 8; crown.castShadow = true; g.add(crown);
-  for (let k = 0; k < 8; k++) {
-    const a = (k / 8) * Math.PI * 2;
-    const spike = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.34, 6), goldMat);
-    spike.position.set(Math.sin(a) * 0.56, 2.66, 0.2 + Math.cos(a) * 0.56); g.add(spike);
-  }
-  const gem = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 10), new THREE.MeshStandardMaterial({ color: '#ef4444', emissive: '#ef4444', emissiveIntensity: 0.7, roughness: 0.25 }));
-  gem.position.set(0, 2.32, 0.72); g.add(gem);
-  const tag = makeTextSprite('👹 จอมมารบอส', { color: '#fde68a', bg: 'rgba(127,29,29,0.88)', font: 'bold 52px ui-sans-serif, sans-serif' });
-  tag.position.set(0, 3.45, 0.4); tag.scale.set(5.2, 1.0, 1); g.add(tag);
+    grp.userData = { phase };
+    g.add(grp); tentacles.push(grp);
+  };
+  // ซ้าย/ขวา: กางออกแล้วม้วนชูขึ้น (คล้ายมงกุฎหนวด)
+  addTentacle(-1.1, -1.0, 0.8, [[-1.1, -1.0, 0.8], [-2.2, -1.55, 1.25], [-2.95, -1.05, 1.45], [-3.02, 0.1, 1.35], [-2.5, 0.72, 1.15]], 0.33, 0.0, coral);
+  addTentacle(1.1, -1.0, 0.8, [[1.1, -1.0, 0.8], [2.2, -1.55, 1.25], [2.95, -1.05, 1.45], [3.02, 0.1, 1.35], [2.5, 0.72, 1.15]], 0.33, 1.3, coral);
+  // หน้า: ชี้เข้าหาผู้เล่นแล้วม้วนงอ
+  addTentacle(-0.95, -1.25, 1.35, [[-0.95, -1.25, 1.35], [-1.5, -1.85, 2.0], [-1.92, -1.3, 2.35], [-1.62, -0.62, 2.5], [-1.18, -0.5, 2.5]], 0.3, 2.4, coralD);
+  addTentacle(0.95, -1.25, 1.35, [[0.95, -1.25, 1.35], [1.5, -1.85, 2.0], [1.92, -1.3, 2.35], [1.62, -0.62, 2.5], [1.18, -0.5, 2.5]], 0.3, 3.5, coralD);
+  // ข้างลำตัวล่าง: ม้วนรับโขดหิน
+  addTentacle(-1.65, -1.35, 0.15, [[-1.65, -1.35, 0.15], [-2.5, -1.7, 0.25], [-3.05, -1.35, 0.3], [-3.0, -0.75, 0.28], [-2.65, -0.5, 0.25]], 0.28, 4.6, coral);
+  addTentacle(1.65, -1.35, 0.15, [[1.65, -1.35, 0.15], [2.5, -1.7, 0.25], [3.05, -1.35, 0.3], [3.0, -0.75, 0.28], [2.65, -0.5, 0.25]], 0.28, 5.7, coral);
+
+  const tag = makeTextSprite('👹 จอมมารทะเล', { color: '#ffe27a', bg: 'rgba(8,47,73,0.9)', font: 'bold 52px ui-sans-serif, sans-serif' });
+  tag.position.set(0, 4.02, 0.4); tag.scale.set(5.4, 1.05, 1); g.add(tag);
+  g.userData.tentacles = tentacles;
   g.visible = false;
   return g;
+}
+
+// ── [boss] ฉากประชันจอมมารทะเล: โขดหินกลาง lagoon + โทเท็มทิกิ 2 ข้าง + คบเพลิง + โฟมคลื่น + ธงตุงตุง (โชว์เฉพาะโหมด Fight Boss) ──
+function buildBossStage() {
+  const g = new THREE.Group();
+  g.name = 'bossStage';
+
+  // โขดหินภูเขาไฟกลางทะเลด้านหลังบอส
+  const rockMats = [
+    new THREE.MeshStandardMaterial({ color: '#3c4f5c', roughness: 0.95 }),
+    new THREE.MeshStandardMaterial({ color: '#4b6472', roughness: 0.95 }),
+    new THREE.MeshStandardMaterial({ color: '#2c7a5c', roughness: 0.9 }),
+  ];
+  const rockDefs = [
+    [0, 0.1, -13.8, 3.2, 2.5, 1.8, 0], [-2.8, -0.35, -13.6, 1.7, 1.35, 1.2, 1], [2.9, -0.4, -13.5, 1.9, 1.45, 1.3, 1],
+    [-1.25, 1.55, -14.3, 1.5, 1.45, 1.05, 1], [1.4, 1.75, -14.1, 1.65, 1.55, 1.1, 1],
+    [3.7, 0.15, -13.8, 1.05, 0.95, 0.85, 2], [-3.6, 0.1, -13.9, 1.0, 0.9, 0.85, 2],
+  ];
+  for (const [x, y, z, sx, sy, sz, m] of rockDefs) {
+    const rock = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 1), rockMats[m]);
+    rock.position.set(x, y, z); rock.scale.set(sx, sy, sz); rock.rotation.y = x * 0.7;
+    rock.castShadow = true; rock.receiveShadow = true; g.add(rock);
+  }
+  // พืชเขียวบนยอดโขดหิน (กลม ๆ แบบ lobby)
+  for (const [x, y, z, r] of [[-1.1, 2.9, -14.2, 0.72], [1.25, 3.2, -14.0, 0.82], [0.1, 2.55, -13.9, 0.6], [3.65, 0.95, -13.8, 0.5], [-3.55, 0.9, -13.9, 0.46]]) {
+    const bush = new THREE.Mesh(new THREE.SphereGeometry(r, 14, 12), new THREE.MeshStandardMaterial({ color: '#22a25a', roughness: 0.85 }));
+    bush.scale.y = 0.72; bush.position.set(x, y, z); bush.castShadow = true; g.add(bush);
+  }
+  // โฟมคลื่นล้อมโขดหิน (เด้ง/จางผ่าน isShoreFoam)
+  for (const [rx, rz, op, ph, y] of [[5.4, 2.2, 0.9, 0.4, 0.05], [6.3, 3.0, 0.48, 1.9, 0.03]]) {
+    const foam = new THREE.Mesh(new THREE.TorusGeometry(1, 0.06, 8, 60), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: op, depthWrite: false }));
+    foam.rotation.x = Math.PI / 2; foam.position.set(0, y, -13.7); foam.scale.set(rx, rz, 1);
+    foam.userData = { isShoreFoam: true, amp: 0.02, phase: ph, baseOpacity: op };
+    g.add(foam);
+  }
+
+  // เสาโทเท็มทิกิ 2 ข้าง (ซ้าย/ขวาของบอส)
+  const woodA = new THREE.MeshStandardMaterial({ color: '#a2703f', roughness: 0.8 });
+  const woodB = new THREE.MeshStandardMaterial({ color: '#7a4f2a', roughness: 0.85 });
+  const faceM = new THREE.MeshStandardMaterial({ color: '#f4c26b', roughness: 0.7 });
+  const inkM = new THREE.MeshStandardMaterial({ color: '#2a1608', roughness: 0.8 });
+  const coralM = new THREE.MeshStandardMaterial({ color: '#ff6255', roughness: 0.6 });
+  const tealM = new THREE.MeshStandardMaterial({ color: '#2dd4bf', roughness: 0.6 });
+  const thatchM = new THREE.MeshStandardMaterial({ color: '#e3b660', roughness: 0.85 });
+  const addTotem = (x, z, s = 1) => {
+    const t = new THREE.Group();
+    const n = 3;
+    for (let i = 0; i < n; i++) {
+      const y = 0.55 + i * 1.05;
+      const seg = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.52, 0.95, 10), i % 2 ? woodB : woodA);
+      seg.position.y = y; seg.castShadow = true; t.add(seg);
+      const mask = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.64, 0.16), faceM);
+      mask.position.set(0, y + 0.02, 0.43); t.add(mask);
+      for (const ex of [-0.16, 0.16]) {
+        const eye = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.11, 0.05), inkM);
+        eye.position.set(ex, y + 0.1, 0.52); t.add(eye);
+        const brow = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.06, 0.05), coralM);
+        brow.position.set(ex, y + 0.22, 0.52); brow.rotation.z = ex > 0 ? -0.35 : 0.35; t.add(brow);
+      }
+      const nose = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.26, 4), coralM);
+      nose.position.set(0, y - 0.02, 0.55); nose.rotation.x = Math.PI / 2; t.add(nose);
+      const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.12, 0.05), inkM);
+      mouth.position.set(0, y - 0.2, 0.52); t.add(mouth);
+      for (const tx of [-0.11, 0.11]) {
+        const tooth = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.1, 0.05), tealM);
+        tooth.position.set(tx, y - 0.19, 0.53); t.add(tooth);
+      }
+    }
+    const cap = new THREE.Mesh(new THREE.ConeGeometry(0.86, 0.66, 8), thatchM);
+    cap.position.y = 0.55 + n * 1.05 + 0.16; cap.rotation.y = Math.PI / 8; cap.castShadow = true; t.add(cap);
+    const knob = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 8), new THREE.MeshStandardMaterial({ color: '#fbbf24', roughness: 0.35, metalness: 0.4, emissive: '#f59e0b', emissiveIntensity: 0.3 }));
+    knob.position.y = 0.55 + n * 1.05 + 0.56; t.add(knob);
+    t.position.set(x, 0, z); t.scale.setScalar(s);
+    g.add(t);
+  };
+  addTotem(-3.85, -11.4, 0.86);
+  addTotem(3.85, -11.4, 0.86);
+
+  // คบเพลิงทิกิ 4 ต้น (เด่น 2 ต้นริมทาง + 2 ต้นกลาง) — ใช้ addTikiTorch ที่มี flame/halo เด้งอยู่แล้ว
+  addTikiTorch(g, -4.35, -9.5, 3.0);
+  addTikiTorch(g, 4.35, -9.5, 3.0);
+  addTikiTorch(g, -3.1, -10.4, 2.5);
+  addTikiTorch(g, 3.1, -10.4, 2.5);
+
+  // ธงตุงตุงสองข้าง (ไม่บังบอสตรงกลาง): จากยอดคบเพลิงนอก → ยอดโทเท็ม
+  addBunting(g, -4.35, 3.48, -9.5, -3.82, 3.82, -11.4, 0.5, 6);
+  addBunting(g, 4.35, 3.48, -9.5, 3.82, 3.82, -11.4, 0.5, 6);
+
+  // ทุ่นไฟลอยน้ำสองข้างทางเข้า
+  for (const bx of [-6.0, 6.0]) {
+    const buoy = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.15, 8, 18), new THREE.MeshStandardMaterial({ color: '#ff5a5f', roughness: 0.5 }));
+    buoy.position.set(bx, 0.08, -8.4); buoy.rotation.x = Math.PI / 2; g.add(buoy);
+    const inner = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.14, 12), new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.5 }));
+    inner.position.set(bx, 0.07, -8.4); g.add(inner);
+  }
+
+  // ── พื้นที่เล่นโหมดบอส: กระดานไม้โซนหลบ (ตัดขนาด = พื้นที่หลบ) + แท่นไม้ทีมโจมตี + คลื่นยักษ์ + จุดเตือนบนพื้น ──
+  g.add(buildBossZone());
+  g.add(buildBossAttackDeck());
+  g.add(buildBossWave());
+  g.add(buildBossMarks());
+  // โฟมคลื่นล้อมกระดานทั้งสอง (โทนเดียวกับโฟมรอบดาดฟ้าหลัก)
+  for (const b of [BOSS_ZONE, BOSS_ATTACK_BOARD]) {
+    const cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2, w = b.x1 - b.x0, d = b.z1 - b.z0;
+    for (const [pad, ow, op, col, y, ph] of [[0.28, 0.7, 0.9, '#ffffff', 0.006, 0.2], [0.6, 1.3, 0.5, '#e6fbff', 0.002, 1.6]]) {
+      const f = foamCollarMesh(w + pad, d + pad, w + ow, d + ow, y, col, op, 0.008, ph);
+      f.position.set(cx, y, cz);
+      g.add(f);
+    }
+  }
+
+  g.visible = false;
+  return g;
+}
+
+// ── [boss] คลื่นยักษ์: กำแพงคลื่นม้วนตัว (Extrude ตามแนว x) — parts.scale.x = ความกว้างโซน ──
+// profile 2D: x = ไปข้างหน้า (+z เข้าหาผู้เล่น), y = ความสูง (ยอด ~1.58)
+function buildBossWave() {
+  const g = new THREE.Group(); g.name = 'bossWave';
+  const parts = new THREE.Group(); parts.name = 'parts'; g.add(parts);
+  const water = new THREE.MeshStandardMaterial({ color: '#0ea5c6', roughness: 0.28, metalness: 0.05, transparent: true, opacity: 0.95, emissive: '#0b6f86', emissiveIntensity: 0.55, side: THREE.DoubleSide });
+  const waterL = new THREE.MeshStandardMaterial({ color: '#7fe3f0', roughness: 0.22, transparent: true, opacity: 0.95, emissive: '#22d3ee', emissiveIntensity: 0.42, side: THREE.DoubleSide });
+  const foam = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.5, emissive: '#ffffff', emissiveIntensity: 0.4 });
+
+  const extrudeX = (shape, mat) => {
+    const geo = new THREE.ExtrudeGeometry(shape, { depth: 1, bevelEnabled: false, curveSegments: 10 });
+    geo.translate(0, 0, -0.5);
+    geo.rotateY(-Math.PI / 2);   // local z → world x (ช่วง -0.5..0.5), local x → world z
+    return new THREE.Mesh(geo, mat);
+  };
+
+  // ลำคลื่นหลักม้วนหัวมาข้างหน้า (C-shape คว่ำ)
+  const bodyShape = new THREE.Shape();
+  bodyShape.moveTo(-0.8, 0);
+  bodyShape.lineTo(-0.78, 0.45);
+  bodyShape.lineTo(-0.62, 0.95);
+  bodyShape.lineTo(-0.3, 1.32);
+  bodyShape.lineTo(0.15, 1.5);
+  bodyShape.lineTo(0.58, 1.44);
+  bodyShape.lineTo(0.86, 1.12);
+  bodyShape.quadraticCurveTo(0.62, 1.02, 0.38, 0.98);
+  bodyShape.quadraticCurveTo(0.22, 0.62, 0.42, 0.3);
+  bodyShape.lineTo(0.68, 0);
+  bodyShape.closePath();
+  parts.add(extrudeX(bodyShape, water));
+
+  // ครีบยอดคลื่นสีอ่อน (ทับหัวคลื่นให้เห็นการม้วนชัดขึ้น)
+  const crestShape = new THREE.Shape();
+  crestShape.moveTo(-0.34, 1.27);
+  crestShape.lineTo(0.14, 1.55);
+  crestShape.lineTo(0.58, 1.49);
+  crestShape.lineTo(0.93, 1.12);
+  crestShape.lineTo(0.7, 1.07);
+  crestShape.quadraticCurveTo(0.5, 1.34, 0.1, 1.42);
+  crestShape.lineTo(-0.2, 1.22);
+  crestShape.closePath();
+  parts.add(extrudeX(crestShape, waterL));
+
+  // แถบฟองน้ำยาวตลอดแนวคลื่น (ท่อกลมตามแกน x ยาว 1 หน่วย — สเกล x ตามความกว้างได้โดยหน้าตัดไม่เพี้ยน)
+  const foamTube = (y, z, r) => {
+    const curve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-0.5, y, z), new THREE.Vector3(-0.15, y + 0.02, z), new THREE.Vector3(0.15, y + 0.02, z), new THREE.Vector3(0.5, y, z),
+    ]);
+    const t = new THREE.Mesh(new THREE.TubeGeometry(curve, 16, r, 8, false), foam);
+    parts.add(t); return t;
+  };
+  foamTube(1.555, 0.22, 0.12);    // ปากคลื่น
+  foamTube(1.47, 0.62, 0.085);    // ริมปากคลื่นด้านหน้า
+  foamTube(0.995, 0.45, 0.09);    // ใต้โพรงคลื่น
+  foamTube(0.14, 0.7, 0.1);       // ฐานคลื่นด้านหน้า
+
+  // ผืนฟองน้ำกระจายด้านหน้าคลื่น (ระนาบเรียบ ยาว 1 กว้าง 1.2)
+  const wake = new THREE.Mesh(new THREE.PlaneGeometry(1, 1.2), new THREE.MeshBasicMaterial({ color: '#dff8ff', transparent: true, opacity: 0.32, depthWrite: false }));
+  wake.rotation.x = -Math.PI / 2; wake.position.set(0, 0.012, 0.2); parts.add(wake);
+
+  // ฟองน้ำหัว/ท้ายคลื่น (ไม่ยืดตามความกว้าง — App วางตำแหน่ง x = frac * w)
+  const blobs = [];
+  const blobDefs = [
+    [-0.5, 1.5, 0.3, 0.22], [-0.5, 1.12, 0.55, 0.17], [-0.5, 0.55, 0.42, 0.2], [-0.5, 0.16, 0.65, 0.16],
+    [0.5, 1.5, 0.3, 0.22], [0.5, 1.12, 0.55, 0.17], [0.5, 0.55, 0.42, 0.2], [0.5, 0.16, 0.65, 0.16],
+  ];
+  for (const [frac, by, bz, br] of blobDefs) {
+    const b = new THREE.Mesh(new THREE.SphereGeometry(br, 12, 10), foam);
+    b.position.set(frac, by, bz); b.userData.frac = frac; g.add(b); blobs.push(b);
+  }
+  g.visible = false;
+  g.userData = { parts, blobs };
+  return g;
+}
+
+// ── [boss] จุดเตือนการโจมตีบนพื้นเวที: เลเซอร์ / วงระเบิด / วงกระสุน (salvo 3 นัด) ──
+function buildBossMarks() {
+  const g = new THREE.Group(); g.name = 'bossMarks';
+  // แถบเลเซอร์กว้าง 0.9 ตรงกับ hitbox (half-width 0.45)
+  const laser = new THREE.Mesh(new THREE.PlaneGeometry(1, 0.9), new THREE.MeshBasicMaterial({ color: '#ff2f2a', transparent: true, opacity: 0.62, depthWrite: false }));
+  laser.name = 'bossLaser'; laser.rotation.x = -Math.PI / 2; laser.position.y = 0.04; laser.visible = false; g.add(laser);
+  const bombFill = new THREE.Mesh(new THREE.CircleGeometry(1, 36), new THREE.MeshBasicMaterial({ color: '#ff7a2f', transparent: true, opacity: 0.32, depthWrite: false }));
+  bombFill.name = 'bossBombFill'; bombFill.rotation.x = -Math.PI / 2; bombFill.position.y = 0.038; bombFill.visible = false; g.add(bombFill);
+  const bomb = new THREE.Mesh(new THREE.TorusGeometry(1, 0.09, 8, 40), new THREE.MeshBasicMaterial({ color: '#ff5a1f', transparent: true, opacity: 1, depthWrite: false }));
+  bomb.name = 'bossBomb'; bomb.rotation.x = -Math.PI / 2; bomb.position.y = 0.05; bomb.visible = false; g.add(bomb);
+  // วงกระสุนหลายนัด (สเกลทั้งกลุ่มตามรัศมีจริง — App วางตำแหน่ง x,z ตาม pat.shots)
+  const bulletsG = new THREE.Group(); bulletsG.name = 'bossBullets'; g.add(bulletsG);
+  for (let i = 0; i < 3; i++) {
+    const b = new THREE.Group(); b.name = 'bossBullet' + (i + 1); b.visible = false; bulletsG.add(b);
+    const fill = new THREE.Mesh(new THREE.CircleGeometry(1, 32), new THREE.MeshBasicMaterial({ color: '#ffb703', transparent: true, opacity: 0.28, depthWrite: false }));
+    fill.rotation.x = -Math.PI / 2; fill.position.y = 0.034; b.add(fill);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(1, 0.085, 8, 36), new THREE.MeshBasicMaterial({ color: '#ffd23f', transparent: true, opacity: 1, depthWrite: false }));
+    ring.rotation.x = -Math.PI / 2; ring.position.y = 0.05; b.add(ring);
+    b.userData = { fill, ring };
+  }
+  g.visible = false;
+  return g;
+}
+
+// ── [boss] แผ่นกระดานไม้ plank (โซนหลบ + แท่นทีมโจมตี): ยกขอบ + ลายไม้ต่อเนื่องกับดาดฟ้าหลัก + กรอบไม้เข้ม + เส้นสี + หมุดมุม ──
+function plankBoard({ name, x0, x1, z0, z1, line = '#ffd23f', posts = false, topColor = '#f6d9a6' }) {
+  const g = new THREE.Group(); g.name = name;
+  const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+  const w = x1 - x0, d = z1 - z0;
+  // ลาย plank ต่อกับดาดฟ้าหลัก (stageTop ใช้ plankTexture repeat 5×3 บนผืน ARENA.w×ARENA.d)
+  const tex = plankTexture();
+  tex.repeat.set((w * 5) / ARENA.w, (d * 3) / ARENA.d);
+  tex.offset.set(((x0 + ARENA.w / 2) / ARENA.w) * 5, 1.5 - (3 * z1) / ARENA.d);
+  const TH = 0.032;   // ความหนากระดาน (ยกขอบขึ้นเล็กน้อย เห็นเป็นแผ่นไม้จริง)
+  const slab = new THREE.Mesh(
+    new THREE.BoxGeometry(w, TH, d),
+    new THREE.MeshStandardMaterial({ color: '#985f30', roughness: 0.78 })
+  );
+  slab.position.set(cx, TH / 2, cz); slab.receiveShadow = true; slab.castShadow = true; g.add(slab);
+  const top = new THREE.Mesh(
+    new THREE.PlaneGeometry(w, d),
+    new THREE.MeshStandardMaterial({ color: topColor, roughness: 0.82, map: tex })
+  );
+  top.rotation.x = -Math.PI / 2; top.position.set(cx, TH + 0.004, cz); top.receiveShadow = true; g.add(top);
+  // กรอบไม้เข้มรอบกระดาน 4 ด้าน
+  const rimMat = new THREE.MeshStandardMaterial({ color: '#6f4520', roughness: 0.8 });
+  const rimW = 0.12, rimH = 0.06, rimY = TH + 0.018;
+  const rimDefs = [
+    [w + rimW * 2, rimW, cx, z0 - rimW / 2], [w + rimW * 2, rimW, cx, z1 + rimW / 2],
+    [rimW, d, x0 - rimW / 2, cz], [rimW, d, x1 + rimW / 2, cz],
+  ];
+  for (const [rw, rd, rx, rz] of rimDefs) {
+    const rim = new THREE.Mesh(new THREE.BoxGeometry(rw, rimH, rd), rimMat);
+    rim.position.set(rx, rimY, rz); rim.castShadow = true; g.add(rim);
+  }
+  // เส้นสีบางในกรอบ (อ่านขอบเขตชัด)
+  const lineMat = new THREE.MeshBasicMaterial({ color: line, transparent: true, opacity: 0.95, depthWrite: false });
+  const li = 0.075, lw = 0.055, yL = TH + 0.011;
+  const lineDefs = [
+    [w - li * 2, lw, cx, z0 + li], [w - li * 2, lw, cx, z1 - li],
+    [lw, d - li * 2, x0 + li, cz], [lw, d - li * 2, x1 - li, cz],
+  ];
+  for (const [a, b, lx, lz] of lineDefs) {
+    const ln = new THREE.Mesh(new THREE.PlaneGeometry(a, b), lineMat);
+    ln.rotation.x = -Math.PI / 2; ln.position.set(lx, yL, lz); g.add(ln);
+  }
+  if (posts) {
+    const pinMat = new THREE.MeshStandardMaterial({ color: '#ffd600', emissive: '#f59e0b', emissiveIntensity: 0.55, roughness: 0.4 });
+    for (const px of [x0, x1]) for (const pz of [z0, z1]) {
+      const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.125, 0.2, 10), pinMat);
+      pin.position.set(px, rimY + 0.09, pz); pin.castShadow = true; g.add(pin);
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 8), pinMat);
+      cap.position.set(px, rimY + 0.22, pz); g.add(cap);
+    }
+  }
+  return g;
+}
+// โซนหลบฝั่งซ้าย — กระดานไม้ตัดขนาด = BOSS_ZONE พอดี (กว้าง 5.3 × ลึก 3.7) + หมุดมุม 4 จุด
+function buildBossZone() {
+  return plankBoard({ name: 'bossZone', ...BOSS_ZONE, line: '#ffd23f', posts: true });
+}
+// แท่นยืนทีมโจมตีฝั่งขวา — กระดานไม้ plank โทนเดียวกัน เส้นสีส้มปะการัง
+function buildBossAttackDeck() {
+  return plankBoard({ name: 'bossAttackDeck', ...BOSS_ATTACK_BOARD, line: '#ff8a6b', posts: false, topColor: '#f3d5a4' });
 }
 
 export function buildArena() {
   const g = new THREE.Group();
   g.name = 'arena';
   const SW = ARENA.w, SD = ARENA.d;
+  // กลุ่มดาดฟ้าหลัก (เวทีพิมพ์เร็ว) — โหมด Fight Boss ซ่อนทั้งกลุ่ม แล้วใช้กระดานไม้ที่ตัดขนาด = โซนหลบ + แท่นทีมโจมตีแทน
+  const deckG = new THREE.Group();
+  deckG.name = 'arenaDeck';
+  g.add(deckG);
+  g.userData.deck = deckG;
 
   // ── 1) ทะเลลากูนแบบเดียวกับ lobby: น้ำเทอร์ควอยซ์ + ผิวคลื่นเลื่อนได้ (เร่งใน 10 วิท้าย) ──
   const waterTex = waveTexture();
@@ -121,7 +484,7 @@ export function buildArena() {
     { iw: SW + 1.15, id: SD + 1.15, ow: SW + 2.15, od: SD + 2.15, y: 0.002, col: '#e6fbff', op: 0.55, amp: 0.01, ph: 1.4 },
     { iw: SW + 2.0, id: SD + 2.0, ow: SW + 3.2, od: SD + 3.2, y: -0.002, col: '#9be7ff', op: 0.3, amp: 0.013, ph: 2.7 },
   ];
-  for (const L of foamLayers) g.add(foamCollarMesh(L.iw, L.id, L.ow, L.od, L.y, L.col, L.op, L.amp, L.ph));
+  for (const L of foamLayers) deckG.add(foamCollarMesh(L.iw, L.id, L.ow, L.od, L.y, L.col, L.op, L.amp, L.ph));
 
   // ── 3) ดาดฟ้าไม้ (เวทีหลัก) ──
   const stage = new THREE.Mesh(
@@ -131,7 +494,7 @@ export function buildArena() {
   stage.position.y = -0.17;
   stage.castShadow = true;
   stage.receiveShadow = true;
-  g.add(stage);
+  deckG.add(stage);
   const stageTop = new THREE.Mesh(
     new THREE.PlaneGeometry(SW, SD),
     new THREE.MeshStandardMaterial({ color: '#e2c08f', roughness: 0.85, map: plankTexture() })
@@ -139,7 +502,7 @@ export function buildArena() {
   stageTop.rotation.x = -Math.PI / 2;
   stageTop.position.y = 0.005;
   stageTop.receiveShadow = true;
-  g.add(stageTop);
+  deckG.add(stageTop);
 
   const edge = new THREE.Mesh(
     new THREE.PlaneGeometry(SW + 0.5, SD + 0.5),
@@ -147,14 +510,14 @@ export function buildArena() {
   );
   edge.rotation.x = -Math.PI / 2;
   edge.position.y = 0.012;
-  g.add(edge);
+  deckG.add(edge);
 
   // เส้นทองเรืองแสงสองข้างเวที + เส้นแบ่งกลาง (เน้นความลึกแนวตั้ง)
   const railMat = new THREE.MeshStandardMaterial({ color: '#ffd27a', emissive: '#ffab3d', emissiveIntensity: 0.4, roughness: 0.4, metalness: 0.2 });
   for (const sx of [-1, 1]) {
     const rail = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.07, SD - 0.3), railMat);
     rail.position.set(sx * (SW / 2 - 0.14), 0.04, 0);
-    g.add(rail);
+    deckG.add(rail);
   }
   const mid = new THREE.Mesh(
     new THREE.PlaneGeometry(0.08, SD - 0.8),
@@ -162,7 +525,7 @@ export function buildArena() {
   );
   mid.rotation.x = -Math.PI / 2;
   mid.position.set(0, 0.012, 0);
-  g.add(mid);
+  deckG.add(mid);
 
   // ── 4) ช่องยืนในดาดฟ้า: วงไม้ฝังขอบทอง + เลขจาง (ซ่อนเมื่อมีคนยืน/แท่นยกทับ) ──
   const pods = [];
@@ -188,7 +551,7 @@ export function buildArena() {
     num.position.set(0, 0.12, 0.4);
     num.scale.set(0.5, 0.5, 1);
     podG.add(num);
-    g.add(podG);
+    deckG.add(podG);
     pods.push(podG);
   }
   g.userData.pods = pods;
@@ -240,7 +603,7 @@ export function buildArena() {
     );
     walk.position.set(sx * 6.3, 0.16, -1.8);
     walk.receiveShadow = true;
-    g.add(walk);
+    deckG.add(walk);
   }
 
   // ── 6) เกาะไกลหลังเวที (โทนเดียวกับ lobby): ทรายโค้ง + เนินหญ้า + ปาล์มโค้ง + ร่ม/เซิร์ฟบอร์ด/บอล + โฟมขอบเกาะ ──
@@ -333,17 +696,18 @@ export function buildArena() {
     const s = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 8), plantMat[i % 3]);
     s.position.set(x, 0.16, z);
     s.castShadow = true;
-    g.add(s);
+    deckG.add(s);
     const stem = new THREE.Mesh(
       new THREE.CylinderGeometry(0.03, 0.03, 0.3, 6),
       new THREE.MeshStandardMaterial({ color: '#16a34a', roughness: 0.8 })
     );
     stem.position.set(x, 0.08, z);
-    g.add(stem);
+    deckG.add(stem);
   });
 
-  // บอสโหมด Fight Boss (ซ่อนไว้ก่อน — โชว์เฉพาะโหมด boss)
+  // บอสโหมด Fight Boss + ฉากประชันจอมมารทะเล (ซ่อนไว้ก่อน — โชว์เฉพาะโหมด boss)
   g.add(buildBoss());
+  g.add(buildBossStage());
 
   return g;
 }
@@ -4151,7 +4515,7 @@ function podiumLabelTexture(text, { fontPx = 150, fill = '#ffffff', stroke = '#0
 function addPodiumBase(g, w, d, y = 0.1) {
   const base = new THREE.Mesh(
     new THREE.BoxGeometry(w, 0.2, d),
-    new THREE.MeshStandardMaterial({ color: '#3b0764', roughness: 0.6 })
+    new THREE.MeshStandardMaterial({ color: '#0b3b63', roughness: 0.6 })
   );
   base.position.set(0, 0.1, 0);
   base.receiveShadow = true;

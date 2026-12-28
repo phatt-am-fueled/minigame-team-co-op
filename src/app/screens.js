@@ -1099,7 +1099,7 @@ function bossScreen({ players, round, state, countdown, me, spectators = [] }) {
   lHead.appendChild(el('span', 'bh-ico', '🛡️'));
   const lTxt = el('div', 'bh-txt');
   lTxt.appendChild(el('div', 'bh-title', 'ฝั่งซ้าย · ทีมป้องกัน'));
-  lTxt.appendChild(el('div', 'bh-sub', 'คอยหลบการโจมตีของบอส • คนเยอะ HP กลางยิ่งเยอะ'));
+  lTxt.appendChild(el('div', 'bh-sub', 'ขยับหลบ WASD/ลูกศร • SPACE กระโดดข้ามคลื่น • คนเยอะ HP กลางยิ่งเยอะ'));
   lHead.appendChild(lTxt);
   lTop.appendChild(lHead);
   const poolRow = el('div', 'pool-row');
@@ -1120,13 +1120,13 @@ function bossScreen({ players, round, state, countdown, me, spectators = [] }) {
   left.appendChild(alertBox);
   split.appendChild(left);
 
+  // ชิปหลบ = รูปย่อ + ไฟสถานะ (ชื่อติดป้ายเหนือหัวตัวละครในฉากแล้ว — ไม่ซ้ำกัน)
   const chips = round.leftIds.map((id) => {
     const p = round.players.find(x => x.id === id);
     if (!p) return null;
-    const chip = el('div', 'chip' + (id === 'you' ? ' is-you' : ''));
+    const chip = el('div', 'chip chip-mini' + (id === 'you' ? ' is-you' : ''));
     chip.appendChild(emojiImg(p.emoji, { color: p.faceTint || '#ffffff', size: 18 }));
-    chip.appendChild(el('span', 'chip-name', p.name));
-    const status = el('span', 'chip-status', 'พร้อม');
+    const status = el('span', 'chip-status', '·');
     chip.appendChild(status);
     roster.appendChild(chip);
     return { id, chip, status };
@@ -1145,7 +1145,7 @@ function bossScreen({ players, round, state, countdown, me, spectators = [] }) {
   rTop.appendChild(rHead);
   const bossRow = el('div', 'bossbar-row');
   bossRow.appendChild(el('span', 'boss-emoji', '👹'));
-  bossRow.appendChild(el('span', 'boss-name', 'จอมมารบอส'));
+  bossRow.appendChild(el('span', 'boss-name', 'จอมมารทะเล'));
   const bossNum = el('span', 'boss-hp-num', round.bossHp + ' / ' + round.bossHpMax);
   bossRow.appendChild(bossNum);
   rTop.appendChild(bossRow);
@@ -1154,6 +1154,18 @@ function bossScreen({ players, round, state, countdown, me, spectators = [] }) {
   bossFill.style.width = '100%';
   bossBar.appendChild(bossFill);
   rTop.appendChild(bossBar);
+  // ชิปโพเดียมฝั่งโจมตี (รูปย่อเท่านั้น — ไม่ซ้ำชื่อกับป้ายบนหัวตัวละคร)
+  const pods = el('div', 'pod-row');
+  const podSize = round.rightIds.length > 3 ? 15 : 21;
+  round.rightIds.forEach((_id) => {
+    const _p = round.players.find(x => x.id === _id);
+    if (!_p) return;
+    const chip = el('span', 'pod-mini');
+    chip.appendChild(emojiImg(_p.emoji, { color: _p.faceTint || '#ffffff', size: podSize }));
+    pods.appendChild(chip);
+  });
+  if (!round.rightIds.length) pods.appendChild(el('span', 'pod-mini pod-empty', '–'));
+  rTop.appendChild(pods);
   right.appendChild(rTop);
   const feed = el('div', 'boss-feed empty');
   right.appendChild(feed);
@@ -1171,13 +1183,15 @@ function bossScreen({ players, round, state, countdown, me, spectators = [] }) {
     alertBox.appendChild(el('div', 'alert-idle', '⚠️ บอสกำลังมา…'));
     if (!me.spectator && round.isRight('you')) {
       const ph = el('div', 'mis mis-wait');
+      ph.appendChild(el('div', 'mis-grid'));
       ph.appendChild(el('div', 'mis-big', '⚔️'));
       ph.appendChild(el('div', 'mis-prompt', 'ภารกิจแรกจะปรากฏเมื่อเริ่มเกม!'));
       mission.appendChild(ph);
     } else {
       const ph = el('div', 'mis mis-wait');
+      ph.appendChild(el('div', 'mis-grid'));
       ph.appendChild(el('div', 'mis-big', '🛡️'));
-      ph.appendChild(el('div', 'mis-prompt', me.spectator ? 'คุณเป็นผู้ชม — ดูเพื่อน ๆ สู้บอส' : 'คุณอยู่ฝั่งซ้าย — เตรียมกด SPACE หลบให้ทัน!'));
+      ph.appendChild(el('div', 'mis-prompt', me.spectator ? 'คุณเป็นผู้ชม — ดูเพื่อน ๆ สู้บอส' : 'คุณอยู่ฝั่งซ้าย — ขยับหลบ + กด SPACE กระโดดข้ามคลื่น!'));
       mission.appendChild(ph);
     }
     if (me.spectator) root.appendChild(el('div', 'spectate-tag', '👀 SPECTATOR — ดูเพื่อนเล่นเพลินๆ'));
@@ -1191,23 +1205,31 @@ function buildBossMissionWidget(box, round, m) {
   box.className = 'boss-mission';
   box.replaceChildren();
   box._input = null; box._words = null; box._grid = null; box._colSnap = ''; box._mtype = m.type;
-  const card = el('div', 'mis mis-' + m.type);
-  card.dataset.mtype = m.type;
+
+  // แผ่นงานสีขาวครีม กรอบหมึก พับมุมเหลือง (แฝงตาราง blueprint จาง ๆ)
+  const sheet = el('div', 'mis');
+  sheet.dataset.mtype = m.type;
+  sheet.appendChild(el('i', 'mis-fold', '✂'));
+  sheet.appendChild(el('div', 'mis-grid'));
+
   const head = el('div', 'mis-head');
   head.appendChild(el('span', 'mis-kind', m.icon + ' ' + m.label));
-  const timeWrap = el('span', 'mis-time');
-  timeWrap.appendChild(el('b', null, Math.max(0, m.deadline - round.clock).toFixed(1)));
-  timeWrap.appendChild(document.createTextNode(' วิ'));
-  head.appendChild(timeWrap);
-  card.appendChild(head);
+  const time = el('span', 'mis-time');
+  const tB = el('b', null, Math.max(0, m.deadline - round.clock).toFixed(1));
+  time.appendChild(tB);
+  time.appendChild(document.createTextNode(' วิ'));
+  head.appendChild(time);
+  sheet.appendChild(head);
+
   const bar = el('div', 'mis-bar');
   bar.appendChild(el('i'));
-  card.appendChild(bar);
+  sheet.appendChild(bar);
+
   const body = el('div', 'mis-body');
-  card.appendChild(body);
+  box._sheet = sheet;
 
   if (m.type === 'type') {
-    body.appendChild(el('div', 'mis-prompt', '⌨️ พิมพ์คำนี้ให้ครบก่อนหมดเวลา!'));
+    body.appendChild(el('div', 'mis-prompt', 'พิมพ์คำนี้ให้ครบก่อนหมดเวลา'));
     const wordEl = el('div', 'mis-word');
     for (let i = 0; i < m.word.length; i++) wordEl.appendChild(el('span', 'mw-ch' + (i === 0 ? ' now' : ''), m.word[i]));
     body.appendChild(wordEl);
@@ -1225,11 +1247,13 @@ function buildBossMissionWidget(box, round, m) {
     });
     setTimeout(() => { try { input.focus(); } catch (e) {} }, 30);
   } else if (m.type === 'math') {
-    body.appendChild(el('div', 'mis-prompt', '🧮 แก้โจทย์ให้ถูกต้อง!'));
-    body.appendChild(el('div', 'mis-math-q', m.text + ' = ?'));
+    body.appendChild(el('div', 'mis-prompt', 'แก้ให้ถูกต้อง'));
+    const mq = el('div', 'mis-math-q', m.text + ' = ');
+    mq.appendChild(el('i', null, '?'));
+    body.appendChild(mq);
     const input = el('input', 'typing-input mis-input');
     input.type = 'text'; input.inputMode = 'numeric'; input.autocomplete = 'off'; input.spellcheck = false;
-    input.placeholder = 'พิมพ์คำตอบ (ตัวเลข)';
+    input.placeholder = 'พิมพ์คำตอบ';
     body.appendChild(input);
     box._input = input;
     input.addEventListener('input', () => {
@@ -1240,73 +1264,8 @@ function buildBossMissionWidget(box, round, m) {
       updateBossMissionLive(box, round, m);
     });
     setTimeout(() => { try { input.focus(); } catch (e) {} }, 30);
-  } else if (m.type === 'quiz' && m.teamQuiz) {
-    // Team quiz: ทุกคนในทีมตอบพร้อมกัน — แสดงคำถาม + ตัวเลือก
-    const tq = round.teamQuiz;
-    if (!tq) return;
-    const qwrap = el('div', 'mis-quiz team-quiz');
-    const qmeta = el('div', 'qz-meta');
-    qmeta.appendChild(el('span', 'qz-src ' + (tq.src === 'AWS' ? 'aws' : 'genai'), tq.src === 'AWS' ? '☁️ AWS' : '✨ GenAI'));
-    const cnt = tq.answers.size;
-    const total = round.rightIds.length;
-    qmeta.appendChild(el('span', 'qz-hint', 'ทีมทั้งหมดตอบพร้อมกัน! ตอบแล้ว ' + cnt + '/' + total));
-    qwrap.appendChild(qmeta);
-    qwrap.appendChild(el('div', 'qz-q', tq.q));
-    const opts = el('div', 'qz-opts');
-    tq.opts.forEach((text, idx) => {
-      const voted = tq.answers.get('you') === idx;
-      const otherCount = [...tq.answers.values()].filter(v => v === idx).length;
-      const b = el('button', 'qz-opt' + (voted ? ' voted' : ''));
-      b.type = 'button';
-      b.dataset.opt = String(idx);
-      b.appendChild(el('b', 'qz-letter', 'ABCD'[idx]));
-      b.appendChild(el('span', 'qz-text', text));
-      if (otherCount > 0 && !voted) b.appendChild(el('span', 'qz-votes', '🗳 ' + otherCount));
-      if (voted) b.appendChild(el('span', 'qz-votes', '✓ เลือกแล้ว'));
-      b.addEventListener('click', () => { round.answerTeamQuiz(idx); });
-      opts.appendChild(b);
-    });
-    qwrap.appendChild(opts);
-    // Live results: show current vote distribution
-    const live = el('div', 'qz-live');
-    for (let i = 0; i < 4; i++) {
-      const bar = el('div', 'qz-live-bar');
-      const fill = el('i');
-      const cnt_i = [...tq.answers.values()].filter(v => v === i).length;
-      fill.style.width = total > 0 ? (cnt_i / total * 100) + '%' : '0%';
-      fill.title = 'ตอบ ' + cnt_i + ' คน';
-      bar.appendChild(el('span', 'qz-live-label', 'ABCD'[i]));
-      bar.appendChild(fill);
-      bar.appendChild(el('span', 'qz-live-num', String(cnt_i)));
-      live.appendChild(bar);
-    }
-    qwrap.appendChild(live);
-    body.appendChild(qwrap);
-    box._tqUid = tq.uid;
-    box._tqCnt = cnt;
-  } else if (m.type === 'quiz') {
-    // Fallback: individual quiz (ควรจะไม่เกิดแล้ว)
-    const q = m;
-    const qwrap = el('div', 'mis-quiz');
-    const qmeta = el('div', 'qz-meta');
-    qmeta.appendChild(el('span', 'qz-src genai', '✨ Quiz'));
-    qmeta.appendChild(el('span', 'qz-hint', 'เลือกคำตอบที่ถูก (กด 1–4 ได้)'));
-    qwrap.appendChild(qmeta);
-    qwrap.appendChild(el('div', 'qz-q', q.q || ''));
-    const opts = el('div', 'qz-opts');
-    (q.opts || []).forEach((text, idx) => {
-      const b = el('button', 'qz-opt');
-      b.type = 'button';
-      b.dataset.opt = String(idx);
-      b.appendChild(el('b', 'qz-letter', 'ABCD'[idx]));
-      b.appendChild(el('span', 'qz-text', text));
-      b.addEventListener('click', () => { round.answerQuiz('you', idx); });
-      opts.appendChild(b);
-    });
-    qwrap.appendChild(opts);
-    body.appendChild(qwrap);
   } else if (m.type === 'sequence') {
-    body.appendChild(el('div', 'mis-prompt', '🎮 กดปุ่มลูกศรตามลำดับให้ครบ! (คีย์บอร์ดหรือคลิก)'));
+    body.appendChild(el('div', 'mis-prompt', 'กดลูกศรตามลำดับให้ครบ'));
     const seq = el('div', 'seq-target');
     m.seq.forEach((d, i) => seq.appendChild(el('span', 'seq-step' + (i === 0 ? ' now' : ''), SEQ_ICON[d])));
     body.appendChild(seq);
@@ -1324,7 +1283,7 @@ function buildBossMissionWidget(box, round, m) {
     });
     body.appendChild(pad);
   } else if (m.type === 'collect') {
-    body.appendChild(el('div', 'mis-prompt', '🧺 เดินไปหยิบของให้ครบ ' + m.need + ' ชิ้น! (ลูกศร / WASD หรือคลิกปุ่ม)'));
+    body.appendChild(el('div', 'mis-prompt', 'เก็บของให้ครบ ' + m.need + ' ชิ้น'));
     const wrap = el('div', 'mis-collect');
     const cInfo = el('div', 'col-info', 'เก็บแล้ว 0 / ' + m.need);
     wrap.appendChild(cInfo);
@@ -1348,8 +1307,25 @@ function buildBossMissionWidget(box, round, m) {
     wrap.appendChild(pad);
     body.appendChild(wrap);
     box._grid = grid; box._colSnap = '';
+  } else if (m.type === 'quiz') {
+    // ภารกิจควิซเดี่ยว (ตอบถูก = ดาเมจ)
+    body.appendChild(el('div', 'mis-prompt', 'เลือกคำตอบ กด 1–4 ได้เลย'));
+    const q = el('div', 'mis-quiz-q', m.q || '');
+    body.appendChild(q);
+    const opts = el('div', 'qz-opts');
+    m.opts.forEach((text, idx) => {
+      const b = el('button', 'qz-opt');
+      b.type = 'button';
+      b.dataset.opt = String(idx);
+      b.appendChild(el('b', 'qz-letter', 'ABCD'[idx]));
+      b.appendChild(el('span', 'qz-text', text));
+      b.addEventListener('click', () => { round.answerQuiz('you', idx); });
+      opts.appendChild(b);
+    });
+    body.appendChild(opts);
   }
-  box.appendChild(card);
+  sheet.appendChild(body);
+  box.appendChild(sheet);
   updateBossMissionLive(box, round, m);
 }
 
@@ -1358,8 +1334,10 @@ function buildBossCooldown(box, cd) {
   box.replaceChildren();
   box._input = null; box._words = null; box._grid = null; box._colSnap = ''; box._mtype = 'cd';
   const card = el('div', 'mis mis-cooldown');
+  card.appendChild(el('i', 'mis-fold', '✂'));
+  card.appendChild(el('div', 'mis-grid'));
   const head = el('div', 'mis-head');
-  head.appendChild(el('span', 'mis-kind', '❌ พลาด! รอภารกิจใหม่'));
+  head.appendChild(el('span', 'mis-kind', '❌ พลาด'));
   const tw = el('span', 'mis-time');
   tw.appendChild(el('b', null, Math.max(0, cd).toFixed(1)));
   tw.appendChild(document.createTextNode(' วิ'));
@@ -1370,8 +1348,9 @@ function buildBossCooldown(box, cd) {
   card.appendChild(bar);
   const body = el('div', 'mis-body mis-cd-body');
   body.appendChild(el('div', 'mis-cd-big', '⏳ ' + Math.ceil(Math.max(0, cd))));
-  body.appendChild(el('div', 'mis-prompt', 'ทำผิด/หมดเวลา → เสียเวลา 10 วินาที แล้วค่อยได้ภารกิจใหม่'));
+  body.appendChild(el('div', 'mis-prompt', 'รอสักครู่ แล้วจะมีภารกิจใหม่ให้ทำ'));
   card.appendChild(body);
+  box._sheet = card;
   box.appendChild(card);
 }
 
@@ -1414,7 +1393,7 @@ function refreshBossMission(screen, round, youOnRight) {
   const box = screen._bossR.mission;
   if (!box) return;
   if (!youOnRight) {
-    // ผู้เล่นอยู่ฝั่งซ้าย/spectator → โชว์สถานะทีมโจมตีแต่ละคน
+    // ผู้เล่นอยู่ฝั่งซ้าย/spectator → แผ่นรอแบบเรียบ (สถานะภารกิจของเพื่อนโชว์อยู่ใน HUD แทน)
     const snap = round.rightIds.map(id => {
       const m = round.missionOf(id);
       return id + ':' + (m ? m.uid + ':' + m.type : 'cd' + Math.ceil(round.cooldownLeft(id)));
@@ -1424,36 +1403,12 @@ function refreshBossMission(screen, round, youOnRight) {
       box.className = 'boss-mission is-watch';
       box._input = null; box._words = null; box._grid = null;
       box.replaceChildren();
-      const card = el('div', 'mis mis-watch');
-      const h = el('div', 'mis-head');
-      h.appendChild(el('span', 'mis-kind', '⚔️ ทีมโจมตีกำลังบุกบอส'));
-      card.appendChild(h);
-      const list = el('div', 'watch-list');
-      round.rightIds.forEach((id) => {
-        const p = round.players.find(x => x.id === id);
-        if (!p) return;
-        const row = el('div', 'watch-row');
-        row.dataset.id = id;
-        row.appendChild(emojiImg(p.emoji, { color: p.faceTint || '#ffffff', size: 22 }));
-        row.appendChild(el('span', 'watch-name', p.name + (p.isBot ? ' (AI)' : '')));
-        row.appendChild(el('span', 'watch-state', ''));
-        list.appendChild(row);
-      });
-      card.appendChild(list);
-      card.appendChild(el('div', 'mis-foot', 'แต่ละคนมีภารกิจของตัวเอง — ทำสำเร็จ = บอสโดนดาเมจ • ทำเร็ว = ดาเมจแรง'));
+      const card = el('div', 'mis mis-wait');
+      card.appendChild(el('div', 'mis-big', '⚔️'));
+      card.appendChild(el('div', 'mis-prompt', 'ทีมโจมตีกำลังบุกบอส…'));
+      card.appendChild(el('div', 'mis-sub', round.teamQuiz ? '❓ ทีมควิซกำลังถามทุกคน!' : 'แต่ละภารกิจสำเร็จ = บอสโดนดาเมจ'));
       box.appendChild(card);
     }
-    const rows = box.querySelectorAll('.watch-row');
-    Array.prototype.forEach.call(rows, (row) => {
-      const id = row.dataset.id;
-      const m = round.missionOf(id);
-      const st = row.querySelector('.watch-state');
-      if (!st) return;
-      const txt = m ? (m.icon + ' ' + m.label + ' • ' + Math.max(0, m.deadline - round.clock).toFixed(1) + ' วิ') : ('⏳ รอ ' + Math.ceil(round.cooldownLeft(id)) + ' วิ');
-      if (st.textContent !== txt) st.textContent = txt;
-      const want = 'watch-state' + (m ? '' : ' cd');
-      if (st.className !== want) st.className = want;
-    });
     return;
   }
   const m = round.missionOf('you');
@@ -1480,39 +1435,47 @@ function refreshBossAlert(screen, round, youOnLeft) {
   if (!box) return;
   const warn = round.atkState === 'telegraph';
   const firing = round.atkState === 'firing';
+  const pat = round.atkPattern;
   const last = round.lastAtk;
   const showResult = !warn && !firing && last && (round.clock - last.at) < 2.6;
+  const patLabel = pat ? (pat.type === 'wave' ? '🌊 คลื่นยักษ์' : pat.type === 'laser' ? '⚡ เลเซอร์' : pat.type === 'bomb' ? '💣 ระเบิด' : '🎯 กระสุน') : '⚠️';
+  const patInfo = pat && pat.type === 'laser' ? (pat.horz ? 'แนวนอน' : 'แนวตั้ง') : pat && pat.type === 'wave' ? 'กว้างทั้งโซน' : '';
+  const isWave = (pat && pat.type === 'wave') || (showResult && last && last.type === 'wave');
   let key;
-  if (warn) key = 'warn:' + (youOnLeft ? 'go' : 'watch');
-  else if (firing) key = 'fire';
+  if (warn) key = 'warn:' + (pat ? pat.type : '') + ':' + (youOnLeft ? 'go' : 'watch');
+  else if (firing) key = 'fire:' + (pat ? pat.type : '');
   else if (showResult) key = 'res:' + last.at;
   else key = 'idle:' + (youOnLeft ? 'you' : 'watch');
   if (box._key !== key) {
     box._key = key;
     box.replaceChildren();
     if (warn) {
-      const wrap = el('div', 'alert-warn');
+      const wrap = el('div', 'alert-warn' + (isWave ? ' is-wave' : ''));
       const t = el('div', 'alert-title');
-      const pat = round.atkPattern;
-      const rLabel = pat ? (pat.type === 'laser' ? '⚡ เลเซอร์' : pat.type === 'bomb' ? '💣 ระเบิด' : '🎯 กระสุน') : '⚠️';
-      const rInfo = pat && pat.type === 'laser' ? (pat.horz ? 'แนวนอน' : 'แนวตั้ง') : '';
-      t.appendChild(document.createTextNode(rLabel + ' ' + rInfo + ' ' + (warn ? 'กำลังจะโจมตี! ' : 'ยิงแล้ว! ')));
-      if (warn) t.appendChild(el('span', 'alert-sec', round.telegraphLeft().toFixed(1) + ' วิ'));
+      t.appendChild(document.createTextNode(patLabel + (patInfo ? ' ' + patInfo : '') + ' กำลังจะโจมตี! '));
+      t.appendChild(el('span', 'alert-sec', round.telegraphLeft().toFixed(1) + ' วิ'));
       wrap.appendChild(t);
       const bar = el('div', 'alert-bar');
       bar.appendChild(el('i'));
       wrap.appendChild(bar);
-      if (youOnLeft) {
-        wrap.appendChild(el('div', 'alert-sub', '⬆️⬇️⬅️➡️ ขยับหลบด้วย WASD หรือลูกศร!'));
-      } else {
-        wrap.appendChild(el('div', 'alert-sub', 'ทีมฝั่งซ้ายกำลังขยับหลบ…'));
-      }
+      let subTxt;
+      if (isWave) subTxt = youOnLeft ? 'กด SPACE / ปุ่มกระโดด ข้ามคลื่นให้ทัน!' : 'คลื่นยักษ์จะซัดทั้งโซน — ฝั่งซ้ายต้องกระโดดข้าม!';
+      else subTxt = youOnLeft ? 'WASD / ลูกศร หรือจอย ขยับหลบออกจากจุดเตือนสีแดง!' : 'ฝั่งซ้ายกำลังขยับหลบ…';
+      wrap.appendChild(el('div', 'alert-sub', subTxt));
+      box.appendChild(wrap);
+    } else if (firing) {
+      const wrap = el('div', 'alert-warn alert-firing' + (isWave ? ' is-wave' : ''));
+      wrap.appendChild(el('div', 'alert-title', patLabel + (patInfo ? ' ' + patInfo : '') + (isWave ? ' กำลังซัดเข้ามา!' : ' ยิงแล้ว!')));
+      const bar = el('div', 'alert-bar');
+      bar.appendChild(el('i'));
+      wrap.appendChild(bar);
+      wrap.appendChild(el('div', 'alert-sub', isWave ? (youOnLeft ? 'กระโดดข้ามคลื่นให้ทัน!' : 'ฝั่งซ้ายกำลังกระโดดข้ามคลื่น…') : (youOnLeft ? 'หลบออกจากพื้นที่สีแดง!' : 'ฝั่งซ้ายกำลังหลบ…')));
       box.appendChild(wrap);
     } else if (showResult) {
       const wrap = el('div', 'alert-result');
-      wrap.appendChild(el('div', 'alert-title', '💥 บอสโจมตี! โดน −' + last.dmg + ' HP กลาง'));
+      wrap.appendChild(el('div', 'alert-title', (isWave ? '🌊 คลื่นยักษ์ซัดเข้าฝั่ง! โดน −' : '💥 บอสโจมตี! โดน −') + last.dmg + ' HP กลาง'));
       let sub = 'หลบได้ ' + last.dodged + '/' + last.total + ' คน';
-      if (youOnLeft) sub += last.youDodged ? ' • คุณหลบได้ 💨' : ' • คุณโดน 💥';
+      if (youOnLeft) sub += (last.hitIds && last.hitIds.includes('you')) ? ' • คุณโดน 💥' : ' • คุณหลบได้ 💨';
       wrap.appendChild(el('div', 'alert-sub', sub));
       box.appendChild(wrap);
     } else {
@@ -1521,15 +1484,17 @@ function refreshBossAlert(screen, round, youOnLeft) {
       t.appendChild(document.createTextNode('บอสจะโจมตีใน '));
       t.appendChild(el('b', 'alert-next', round.nextAttackIn().toFixed(1) + ' วิ'));
       wrap.appendChild(t);
-      wrap.appendChild(el('div', 'alert-sub', youOnLeft ? 'รอสัญญาณเตือน แล้วกด SPACE หรือปุ่มหลบให้ทัน' : 'ฝั่งซ้ายต้องหลบการโจมตีให้ได้'));
+      wrap.appendChild(el('div', 'alert-sub', youOnLeft ? 'ขยับหลบ WASD/ลูกศร • SPACE หรือปุ่มกระโดด ข้ามคลื่น' : 'ฝั่งซ้ายต้องหลบการโจมตีให้ได้'));
       box.appendChild(wrap);
     }
   }
   if (warn || firing) {
     const sec = box.querySelector('.alert-sec'); if (sec) sec.textContent = warn ? round.telegraphLeft().toFixed(1) + ' วิ' : '';
-    const fill = box.querySelector('.alert-bar i'); if (fill) fill.style.width = warn ? Math.max(0, Math.min(100, (round.telegraphLeft() / 0.8) * 100)) + '%' : '100%';
+    const fill = box.querySelector('.alert-bar i');
+    if (fill) fill.style.width = (warn ? Math.max(0, Math.min(100, (round.telegraphLeft() / Math.max(0.1, round.atkTelegraphDur || 0.8)) * 100)) : 100) + '%';
     box.classList.add('is-warn');
-  } else box.classList.remove('is-warn');
+    box.classList.toggle('is-wave', !!isWave);
+  } else { box.classList.remove('is-warn'); box.classList.remove('is-wave'); }
   if (!warn && !showResult) {
     const n = box.querySelector('.alert-next'); if (n) n.textContent = round.nextAttackIn().toFixed(1) + ' วิ';
   }
@@ -1549,11 +1514,13 @@ function refreshBossHUD(screen, round) {
   L.poolFill.style.width = poolPct + '%';
   L.poolBar.classList.toggle('low', poolPct < 30);
   if (L.chips) {
+    // ชื่อคน/ตำแหน่งติดบนหัวตัวละครในฉาก 3D อยู่แล้ว — ชิปเป็นแค่ไฟแสดงสถานะแต่ละคน (ลบชื่อทิ้ง)
     const showAfter = round.atkState === 'idle' && round.lastAtk && (round.clock - round.lastAtk.at) < 2.4;
     L.chips.forEach((c) => {
-      let txt = 'พร้อม', cls = 'chip' + (c.id === 'you' ? ' is-you' : '');
-      if (round.atkState === 'telegraph' || round.atkState === 'firing') { txt = 'หลบ…'; cls += ' wait'; }
-      else if (showAfter) { const hit = round.lastAtk && round.lastAtk.hitIds && round.lastAtk.hitIds.includes(c.id); txt = hit ? 'โดน 💥' : 'หลบ ✓'; cls += hit ? ' bad' : ' ok'; }
+      let txt = '', cls = 'chip chip-mini' + (c.id === 'you' ? ' is-you' : '');
+      if (round.atkState === 'telegraph' || round.atkState === 'firing') { txt = '…'; cls += ' wait'; }
+      else if (showAfter) { const hit = round.lastAtk && round.lastAtk.hitIds && round.lastAtk.hitIds.includes(c.id); txt = hit ? '💥' : '✓'; cls += hit ? ' bad' : ' ok'; }
+      else { txt = '·'; }
       if (c.status.textContent !== txt) c.status.textContent = txt;
       if (c.chip.className !== cls) c.chip.className = cls;
     });
@@ -1588,9 +1555,11 @@ function refreshBossHUD(screen, round) {
         box._tqUid = tq.uid;
         box._tqCnt = -1;
         box.replaceChildren();
-        const tqWrap = el('div', 'mis mis-quiz team-quiz');
+        const tqWrap = el('div', 'mis board');
+        tqWrap.appendChild(el('i', 'mis-fold', '✂'));
+        tqWrap.appendChild(el('div', 'mis-grid'));
         const head = el('div', 'mis-head');
-        head.appendChild(el('span', 'mis-kind', '❓ ทีมควิซ — ทุกคนตอบพร้อมกัน!'));
+        head.appendChild(el('span', 'mis-kind', '👥 ทีมควิซ'));
         const timeWrap = el('span', 'mis-time');
         timeWrap.appendChild(el('b', null, Math.max(0, tq.deadline - round.clock).toFixed(1)));
         timeWrap.appendChild(document.createTextNode(' วิ'));
@@ -1601,62 +1570,59 @@ function refreshBossHUD(screen, round) {
         bar.appendChild(fill);
         tqWrap.appendChild(bar);
         const body = el('div', 'mis-body');
-        const qw = el('div', 'mis-quiz');
-        const qm = el('div', 'qz-meta');
-        qm.appendChild(el('span', 'qz-src ' + (tq.src === 'AWS' ? 'aws' : 'genai'), tq.src === 'AWS' ? '☁️ AWS' : '✨ GenAI'));
-        qm.appendChild(el('span', 'qz-hint', 'ตอบแล้ว ' + tq.answers.size + '/' + round.rightIds.length));
-        qw.appendChild(qm);
-        qw.appendChild(el('div', 'qz-q', tq.q));
+        const dash = el('div', 'board-dash');
+        dash.appendChild(el('span', null, 'ทุกคนตอบพร้อมกัน'));
+        dash.appendChild(el('span', null, 'ตีช่องที่คนตอบมากที่สุด'));
+        dash.appendChild(el('span', null, '× ยิ่งตอบตรงมวล ดาเมจยิ่งแรง'));
+        body.appendChild(dash);
+        body.appendChild(el('div', 'mis-quiz-q', tq.q));
         const opts = el('div', 'qz-opts');
         tq.opts.forEach((text, idx) => {
           const voted = tq.answers.get('you') === idx;
-          const otherCnt = [...tq.answers.values()].filter(v => v === idx).length;
           const b = el('button', 'qz-opt' + (voted ? ' voted' : ''));
           b.type = 'button';
           b.dataset.opt = String(idx);
           b.appendChild(el('b', 'qz-letter', 'ABCD'[idx]));
           b.appendChild(el('span', 'qz-text', text));
-          if (voted) b.appendChild(el('span', 'qz-votes', '✓ เลือกแล้ว'));
-          else b.appendChild(el('span', 'qz-votes', '🗳 ' + otherCnt));
+          b.appendChild(el('span', 'qz-meter'));
+          if (voted) b.appendChild(el('span', 'qz-votes', '✓'));
           b.addEventListener('click', () => { round.answerTeamQuiz(idx); });
           opts.appendChild(b);
         });
-        qw.appendChild(opts);
-        const live = el('div', 'qz-live');
-        for (let i = 0; i < 4; i++) {
-          const cnt_i = [...tq.answers.values()].filter(v => v === i).length;
-          const lbar = el('div', 'qz-live-bar');
-          const lfill = el('i');
-          lfill.style.width = round.rightIds.length > 0 ? (cnt_i / round.rightIds.length * 100) + '%' : '0%';
-          lbar.appendChild(el('span', 'qz-live-label', 'ABCD'[i]));
-          lbar.appendChild(lfill);
-          lbar.appendChild(el('span', 'qz-live-num', String(cnt_i)));
-          live.appendChild(lbar);
+        body.appendChild(opts);
+        const dotrow = el('div', 'qz-dots');
+        for (let i = 0; i < round.rightIds.length; i++) {
+          const d = el('i');
+          d.dataset.fill = '0';
+          dotrow.appendChild(d);
         }
-        qw.appendChild(live);
-        body.appendChild(qw);
+        body.appendChild(dotrow);
         tqWrap.appendChild(body);
         box.appendChild(tqWrap);
         box._tqUid = tq.uid;
         box._tqCnt = tq.answers.size;
+        box._tqDots = dotrow;
+        box._tqOpts = opts;
       } else {
         // update live bars and counts
         const tqNow = round.teamQuiz;
         if (box._tqCnt !== tqNow.answers.size) {
           box._tqCnt = tqNow.answers.size;
-          const hint = box.querySelector('.qz-hint');
-          if (hint) hint.textContent = 'ตอบแล้ว ' + tqNow.answers.size + '/' + round.rightIds.length;
-          const lBars = box.querySelectorAll('.qz-live-bar');
-          lBars.forEach((lb, i) => {
-            const cnt_i = [...tqNow.answers.values()].filter(v => v === i).length;
-            const fillEl = lb.querySelector('i');
-            const numEl = lb.querySelector('.qz-live-num');
-            if (fillEl) fillEl.style.width = round.rightIds.length > 0 ? (cnt_i / round.rightIds.length * 100) + '%' : '0%';
-            if (numEl) numEl.textContent = String(cnt_i);
+          const counts = [0, 0, 0, 0];
+          for (const idx of tqNow.answers.values()) if (idx >= 0 && idx < 4) counts[idx]++;
+          const total = Math.max(1, round.rightIds.length);
+          const maxC = Math.max(1, Math.max(...counts));
+          const opts = box._tqOpts ? box._tqOpts.querySelectorAll('.qz-opt') : [];
+          opts.forEach((ob, i) => {
+            const meter = ob.querySelector('.qz-meter');
+            if (meter) meter.style.setProperty('--m', String(counts[i]));
+            ob.classList.toggle('top', counts[i] === maxC && maxC > 0);
+            ob.classList.toggle('voted', tqNow.answers.get('you') === i);
           });
-          const voted = tqNow.answers.get('you');
-          const btns = box.querySelectorAll('.qz-opt');
-          btns.forEach((b, i) => b.classList.toggle('voted', voted === i));
+          const dots = box._tqDots ? box._tqDots.querySelectorAll('i') : [];
+          dots.forEach((d, i) => {
+            d.dataset.fill = String(i < tqNow.answers.size ? 1 : 0);
+          });
           const timeEl = box.querySelector('.mis-time b');
           if (timeEl) timeEl.textContent = Math.max(0, tqNow.deadline - round.clock).toFixed(1);
           const fillBar = box.querySelector('.mis-bar i');
@@ -1675,7 +1641,7 @@ let bossKeyHandler = null;
 export function unbindBoss() {
   if (bossKeyHandler) { window.removeEventListener('keydown', bossKeyHandler); bossKeyHandler = null; }
 }
-// คีย์บอร์ดโหมด Fight Boss: ฝั่งซ้าย Space = หลบ • ฝั่งขวา 1–4 = ตอบ Quiz / ลูกศร-WASD = กดลำดับ-เดินเก็บของ
+// คีย์บอร์ดโหมด Fight Boss: ฝั่งซ้าย WASD/ลูกศร = ขยับหลบ, Space = กระโดด (App.js) • ฝั่งขวา 1–4 = ตอบ Quiz / ลูกศร-WASD = กดลำดับ-เดินเก็บของ
 export function bindBoss(root, round) {
   unbindBoss();
   if (!root || !round) return;

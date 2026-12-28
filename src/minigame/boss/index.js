@@ -1,7 +1,7 @@
 // ── โหมด Fight Boss — ฝั่งซ้าย bullet-hell (หลบเลเซอร์/ระเบิด/กระสุน) / ฝั่งขวาทำภารกิจลด HP บอส ──
 import { WORDS_BY_TIER } from '../../shared/config/presets.js';
 import { QUIZ_BANK } from './quizBank.js';
-import { BOSS_POS } from '../../shared/game/world.js';
+import { BOSS_POS, BOSS_ZONE } from '../../shared/game/world.js';
 
 export const BOSS_TUNE = {
   missionLimit: 10,
@@ -10,14 +10,29 @@ export const BOSS_TUNE = {
   laserDmg: 25,
   bombDmg: 40,
   bulletDmg: 15,
-  leftMoveSpeed: 5.5,
-  leftZoneX: 4.0,
-  leftZoneZMin: -8.0,
-  leftZoneZMax: -1.0,
-  laserTelegraph: 0.8,
+  waveDmg: 30,
+  leftMoveSpeed: 5.6,
+  // โซนหลบฝั่งซ้าย = สี่เหลี่ยมผืนผ้าแนวกว้าง 5.3 × 3.7 (world.js BOSS_ZONE — ใช้ร่วมกับแผ่นพื้นโซนในฉาก 3D)
+  leftZoneXMin: BOSS_ZONE.x0,
+  leftZoneXMax: BOSS_ZONE.x1,
+  leftZoneZMin: BOSS_ZONE.z0,
+  leftZoneZMax: BOSS_ZONE.z1,
+  laserTelegraph: 0.85,
   laserDuration: 1.2,
+  laserHitHalf: 0.45,
   bombTelegraph: 1.2,
-  bombRadius: 2.5,
+  bombRadius: 1.3,
+  bulletTelegraph: 0.85,
+  bulletRadius: 0.95,
+  bulletDuration: 0.35,
+  // คลื่นยักษ์กว้างทั้งโซน กลิ้งจากหลังโซน (–8.0) เลยขอบหน้า (–2.0) — ต้องกระโดดข้ามเท่านั้น
+  waveMarginX: 0.65,
+  waveTelegraph: 1.2,
+  waveSpeed: 6.8,
+  waveZ0: -8.0,
+  waveZ1: -2.0,
+  waveHitDepth: 0.5,
+  waveClearHeight: 0.6,
   leftBase: 100,
   leftPer: 80,
   firstAttackAt: 4.8,
@@ -32,21 +47,31 @@ const COLLECT_ICONS = ['⭐', '🍎', '🍋', '💎', '🍒'];
 
 function shuffleArr(a) { const arr = a.slice(); for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [arr[i], arr[j]] = [arr[j], arr[i]]; } return arr; }
 
+const ZONE_CX = (BOSS_TUNE.leftZoneXMin + BOSS_TUNE.leftZoneXMax) / 2;
+const ZONE_CZ = (BOSS_TUNE.leftZoneZMin + BOSS_TUNE.leftZoneZMax) / 2;
+function clampZone(x, z, pad = 0) {
+  return {
+    x: Math.max(BOSS_TUNE.leftZoneXMin + pad, Math.min(BOSS_TUNE.leftZoneXMax - pad, x)),
+    z: Math.max(BOSS_TUNE.leftZoneZMin + pad, Math.min(BOSS_TUNE.leftZoneZMax - pad, z)),
+  };
+}
 function pickNearPlayerX(positions) {
   const pts = [...positions.values()];
-  if (!pts.length) return (Math.random() - 0.5) * BOSS_TUNE.leftZoneX * 1.2;
-  return pts[Math.floor(Math.random() * pts.length)].x + (Math.random() - 0.5) * 0.8;
+  if (!pts.length) return clampZone(ZONE_CX + (Math.random() - 0.5) * 1.6, ZONE_CZ, 0.25).x;
+  const p = pts[Math.floor(Math.random() * pts.length)];
+  return clampZone(p.x + (Math.random() - 0.5) * 0.8, p.z, 0.25).x;
 }
 function pickNearPlayerZ(positions) {
   const pts = [...positions.values()];
-  if (!pts.length) return BOSS_TUNE.leftZoneZMin + Math.random() * (BOSS_TUNE.leftZoneZMax - BOSS_TUNE.leftZoneZMin) * 0.7;
-  return pts[Math.floor(Math.random() * pts.length)].z + (Math.random() - 0.5) * 0.8;
+  if (!pts.length) return clampZone(ZONE_CX, BOSS_TUNE.leftZoneZMin + 0.4 + Math.random() * (BOSS_TUNE.leftZoneZMax - BOSS_TUNE.leftZoneZMin - 0.8), 0).z;
+  const p = pts[Math.floor(Math.random() * pts.length)];
+  return clampZone(p.x, p.z + (Math.random() - 0.5) * 0.8, 0.25).z;
 }
 function randomNearPlayer(positions) {
   const pts = [...positions.values()];
-  if (!pts.length) return { x: (Math.random() - 0.5) * BOSS_TUNE.leftZoneX * 1.6, z: BOSS_TUNE.leftZoneZMin + Math.random() * (BOSS_TUNE.leftZoneZMax - BOSS_TUNE.leftZoneZMin) * 0.7 };
+  if (!pts.length) return clampZone(ZONE_CX + (Math.random() - 0.5) * 1.6, ZONE_CZ + (Math.random() - 0.5) * 1.4, 0.4);
   const pick = pts[Math.floor(Math.random() * pts.length)];
-  return { x: pick.x + (Math.random() - 0.5) * 2.4, z: pick.z + (Math.random() - 0.5) * 2.4 };
+  return clampZone(pick.x + (Math.random() - 0.5) * 1.2, pick.z + (Math.random() - 0.5) * 1.2, 0.4);
 }
 
 export class BossRound {
@@ -81,6 +106,12 @@ export class BossRound {
     this.lastAtk = null;
     this.atkCount = 0;
     this.leftPositions = new Map();
+    this.leftAir = new Map();          // ความสูงกระโดดปัจจุบันรายคน (App อัปเดตจากฟิสิกส์ตัวละคร)
+    this.atkSeq = 0;
+    this.atkStartAt = 0;
+    this.atkTelegraphDur = 0;
+    this.botSkill = {}; this.botPanic = {};
+    for (const p of this.players) if (this.isLeft(p.id) && p.id !== 'you') this.botSkill[p.id] = 0.78 + Math.random() * 0.22;
     this.damagedThisRound = new Set();
     // Team quiz state
     this.teamQuiz = null;
@@ -113,6 +144,9 @@ export class BossRound {
     this.atkNextAt = BOSS_TUNE.firstAttackAt;
     this.atkPattern = null;
     this.lastAtk = null;
+    this.atkStartAt = 0;
+    this.atkTelegraphDur = 0;
+    this.leftAir.clear();
     this.damagedThisRound.clear();
     this.teamQuiz = null;
     for (const p of this.players) {
@@ -281,50 +315,95 @@ export class BossRound {
     return 'ok';
   }
 
-  // ── Bullet hell: เลเซอร์ / ระเบิด / กระสุน ──
+  // ── Bullet hell: คลื่นยักษ์ (กระโดดข้าม) / เลเซอร์ / ระเบิด / กระสุน ──
   _nextPattern() {
     const types = []; const nLeft = this.leftIds.length;
-    if (nLeft >= 2) { types.push('laser', 'bomb'); }
-    if (nLeft >= 1) { types.push('bomb', 'bullet'); }
+    if (nLeft >= 2) { types.push('wave', 'wave', 'laser', 'bomb'); }
+    if (nLeft >= 1) { types.push('wave', 'wave', 'bomb', 'bullet'); }
     types.push('bullet');
     return types[Math.floor(Math.random() * types.length)];
   }
   _genLaser() {
-    const horz = Math.random() < 0.55;
-    const z = horz ? pickNearPlayerZ(this.leftPositions) : 0;
-    const x = !horz ? pickNearPlayerX(this.leftPositions) : 0;
-    return { type: 'laser', x1: horz ? -BOSS_TUNE.leftZoneX : x, z1: z, x2: horz ? BOSS_TUNE.leftZoneX : x, z2: z, horz };
+    // โซนกว้าง: เลเซอร์แนวตั้ง (คอลัมน์) ออกบ่อยกว่า — หลบซ้าย/ขวาได้เต็มที่ · แนวนอนเป็นแถบกว้าง หลบขึ้น/ลง
+    const horz = Math.random() < 0.34;
+    // เว้นระยะหัวเลเซอร์ ≥ 1.0 จากขอบโซน เพื่อให้มีที่หลบทั้งสองฝั่งเสมอ
+    const z = horz ? clampZone(ZONE_CX, pickNearPlayerZ(this.leftPositions), 1.0).z : ZONE_CZ;
+    const x = !horz ? clampZone(pickNearPlayerX(this.leftPositions), ZONE_CZ, 1.0).x : ZONE_CX;
+    return {
+      type: 'laser', horz,
+      x1: horz ? BOSS_TUNE.leftZoneXMin : x, z1: horz ? z : BOSS_TUNE.leftZoneZMin,
+      x2: horz ? BOSS_TUNE.leftZoneXMax : x, z2: horz ? z : BOSS_TUNE.leftZoneZMax,
+    };
   }
   _genBomb() { const c = randomNearPlayer(this.leftPositions); return { type: 'bomb', x: c.x, z: c.z, r: BOSS_TUNE.bombRadius }; }
   _genBullet() {
+    // พุ่งเป้าผู้เล่น 1 คน + ยิงสมทบสองข้างเยื้องหน้า/หลัง (ซิกแซก) รวม 3 นัด — หลบด้วยการขยับออกจากวงหรือแทรกช่อง
     const alive = [...this.leftPositions.entries()].filter(([id]) => this.leftIds.includes(id));
-    const target = alive.length ? alive[Math.floor(Math.random() * alive.length)][1] : { x: 0, z: -4 };
-    return { type: 'bullet', fromX: BOSS_POS.x + (Math.random() - 0.5) * 6, fromZ: BOSS_POS.z + 2, tx: target.x, tz: target.z };
+    const target = alive.length ? alive[Math.floor(Math.random() * alive.length)][1] : { x: ZONE_CX, z: ZONE_CZ };
+    const r = BOSS_TUNE.bulletRadius;
+    const t = clampZone(target.x, target.z, 0.5);
+    const shots = [{ x: t.x, z: t.z }];
+    const dx = 1.75, dz = 0.85 * (Math.random() < 0.5 ? 1 : -1);
+    const s1 = clampZone(t.x - dx, t.z + dz, 0.35);
+    const s2 = clampZone(t.x + dx, t.z - dz, 0.35);
+    if (Math.hypot(s1.x - t.x, s1.z - t.z) > 0.6) shots.push({ x: s1.x, z: s1.z });
+    if (Math.hypot(s2.x - t.x, s2.z - t.z) > 0.6 && (!shots[1] || Math.hypot(s2.x - shots[1].x, s2.z - shots[1].z) > 0.6)) shots.push({ x: s2.x, z: s2.z });
+    return { type: 'bullet', fromX: BOSS_POS.x + (Math.random() - 0.5) * 6, fromZ: BOSS_POS.z + 2, tx: t.x, tz: t.z, shots, r };
+  }
+  _genWave() {
+    return {
+      type: 'wave', atkId: ++this.atkSeq,
+      x0: BOSS_TUNE.leftZoneXMin - BOSS_TUNE.waveMarginX, x1: BOSS_TUNE.leftZoneXMax + BOSS_TUNE.waveMarginX,
+      z0: BOSS_TUNE.waveZ0, z1: BOSS_TUNE.waveZ1, speed: BOSS_TUNE.waveSpeed,
+    };
+  }
+  waveZ() {
+    const pat = this.atkPattern;
+    if (!pat || pat.type !== 'wave') return 999;
+    return pat.z0 + (this.clock - this.atkStartAt) * pat.speed;
   }
 
   _launchAttack() {
     const type = this._nextPattern();
-    this.atkPattern = type === 'laser' ? this._genLaser() : type === 'bomb' ? this._genBomb() : this._genBullet();
+    const pat = type === 'wave' ? this._genWave() : type === 'laser' ? this._genLaser() : type === 'bomb' ? this._genBomb() : this._genBullet();
+    this.atkPattern = pat;
     this.atkState = 'telegraph';
-    this.atkNextAt = this.clock + (this.atkPattern.type === 'laser' ? BOSS_TUNE.laserTelegraph : this.atkPattern.type === 'bomb' ? BOSS_TUNE.bombTelegraph : 0.4);
+    const tele = pat.type === 'wave' ? BOSS_TUNE.waveTelegraph : pat.type === 'laser' ? BOSS_TUNE.laserTelegraph : pat.type === 'bomb' ? BOSS_TUNE.bombTelegraph : BOSS_TUNE.bulletTelegraph;
+    this.atkTelegraphDur = tele;
+    this.atkNextAt = this.clock + tele;
     this.damagedThisRound.clear();
-    this.onEvent('bossTelegraph', { pattern: this.atkPattern });
+    // บอทบางตัวพลาดจังหวะหลบได้ (ทำให้การต่อสู้ดูเป็นธรรมชาติ)
+    this.botPanic = {};
+    for (const id of this.leftIds) if (id !== 'you') this.botPanic[id] = Math.random() < 0.12;
+    this.onEvent('bossTelegraph', { pattern: pat });
   }
   _detonateAttack() {
     this.atkState = 'firing';
-    this.atkNextAt = this.clock + (this.atkPattern?.type === 'laser' ? BOSS_TUNE.laserDuration : 0.3);
-    this.onEvent('bossFiring', { pattern: this.atkPattern });
+    this.atkStartAt = this.clock;
+    const pat = this.atkPattern;
+    const dur = !pat ? 0.3 : pat.type === 'laser' ? BOSS_TUNE.laserDuration : pat.type === 'wave' ? (pat.z1 - pat.z0) / pat.speed : pat.type === 'bullet' ? BOSS_TUNE.bulletDuration : 0.3;
+    this.atkNextAt = this.clock + dur;
+    this.onEvent('bossFiring', { pattern: pat });
   }
   checkHit() {
     if (!this.atkPattern || this.atkState !== 'firing') return;
     const pat = this.atkPattern;
     for (const id of this.leftIds) {
+      if (this.damagedThisRound.has(id)) continue;
       const pos = this.leftPositions.get(id); if (!pos) continue;
       let hit = false;
-      if (pat.type === 'laser') hit = pat.horz ? Math.abs(pos.z - pat.z1) < 0.45 : Math.abs(pos.x - pat.x1) < 0.45;
+      if (pat.type === 'laser') hit = pat.horz ? Math.abs(pos.z - pat.z1) < BOSS_TUNE.laserHitHalf : Math.abs(pos.x - pat.x1) < BOSS_TUNE.laserHitHalf;
       else if (pat.type === 'bomb') hit = Math.hypot(pos.x - pat.x, pos.z - pat.z) < pat.r;
-      else if (pat.type === 'bullet') hit = Math.hypot(pos.x - pat.tx, pos.z - pat.tz) < 1.15;
-      if (hit && !this.damagedThisRound.has(id)) { this.damagedThisRound.add(id); this.stats[id].hits++; }
+      else if (pat.type === 'bullet') {
+        const br = pat.r || BOSS_TUNE.bulletRadius;
+        const shots = pat.shots || [{ x: pat.tx, z: pat.tz }];
+        hit = shots.some(s => Math.hypot(pos.x - s.x, pos.z - s.z) < br);
+      }
+      else if (pat.type === 'wave') {
+        const air = this.leftAir.get(id) || 0;
+        hit = Math.abs(pos.z - this.waveZ()) < BOSS_TUNE.waveHitDepth && air < BOSS_TUNE.waveClearHeight;
+      }
+      if (hit) { this.damagedThisRound.add(id); this.stats[id].hits++; }
     }
   }
   _finishAttack() {
@@ -332,32 +411,71 @@ export class BossRound {
     const pat = this.atkPattern;
     const hitIds = [...this.damagedThisRound];
     const dodgedIds = this.leftIds.filter(id => !this.damagedThisRound.has(id));
-    const perDmg = pat.type === 'laser' ? BOSS_TUNE.laserDmg : pat.type === 'bomb' ? BOSS_TUNE.bombDmg : BOSS_TUNE.bulletDmg;
+    const perDmg = pat.type === 'wave' ? BOSS_TUNE.waveDmg : pat.type === 'laser' ? BOSS_TUNE.laserDmg : pat.type === 'bomb' ? BOSS_TUNE.bombDmg : BOSS_TUNE.bulletDmg;
     const dmg = hitIds.length * perDmg;
     for (const id of dodgedIds) this.stats[id].dodges++;
     this.leftHp = Math.max(0, this.leftHp - dmg);
     this.atkCount++;
     this.lastAtk = { dmg, dodged: dodgedIds.length, total: this.leftIds.length, at: this.clock, dodgedIds, hitIds, type: pat.type };
     this.atkState = 'cleanup'; this.atkNextAt = this.clock + 0.3; this.atkPattern = null;
-    this._log('👹 ' + pat.type + ' −' + dmg + ' (' + dodgedIds.length + ' หลบ/' + this.leftIds.length + ')', 'atk');
+    const label = { wave: '🌊 คลื่นยักษ์', laser: '⚡ เลเซอร์', bomb: '💣 ระเบิด', bullet: '🎯 กระสุน' }[pat.type] || pat.type;
+    this._log(label + ' −' + dmg + ' (' + dodgedIds.length + ' หลบ/' + this.leftIds.length + ')', 'atk');
     this.onEvent('bossAttack', { dmg, dodgedIds, hitIds, dodged: dodgedIds.length, total: this.leftIds.length, leftHp: this.leftHp, leftHpMax: this.leftHpMax, type: pat.type });
     if (this.leftHp <= 0) this.finish('lose');
   }
-  updateLeftPos(id, x, z) { this.leftPositions.set(id, { x, z }); }
-  _botDodgeMove(id) {
-    const pos = this.leftPositions.get(id); if (!pos || !this.atkPattern) return { dx: 0, dz: 0 };
-    const pat = this.atkPattern; let dx = 0, dz = 0;
-    const spd = BOSS_TUNE.leftMoveSpeed * 0.04;
-    if (pat.type === 'laser' && pat.horz) { dz = (pos.z > pat.z1 ? 1 : -1) * spd * (0.7 + Math.random() * 0.6); }
-    else if (pat.type === 'laser') { dx = (pos.x > pat.x1 ? 1 : -1) * spd * (0.7 + Math.random() * 0.6); }
-    else if (pat.type === 'bomb') { dx = (pos.x - pat.x) * spd * 0.8 + (Math.random() - 0.5) * spd; dz = (pos.z - pat.z) * spd * 0.8 + (Math.random() - 0.5) * spd; }
-    else if (pat.type === 'bullet') { dx = (pos.x > 0 ? 1 : -1) * spd * (0.5 + Math.random()); dz = (Math.random() - 0.5) * spd; }
-    return { x: Math.max(-BOSS_TUNE.leftZoneX, Math.min(BOSS_TUNE.leftZoneX, pos.x + dx)), z: Math.max(BOSS_TUNE.leftZoneZMin, Math.min(BOSS_TUNE.leftZoneZMax, pos.z + dz)) };
+  updateLeftPos(id, x, z) {
+    const c = clampZone(x, z, 0);
+    this.leftPositions.set(id, c);
+    return c;
+  }
+  setLeftAir(id, y) { this.leftAir.set(id, Math.max(0, Number(y) || 0)); }
+  // หาจุดปลอดภัยใกล้ตัวที่สุดในโซน (สุ่มหาละเอียดรอบตัว) — ใช้กับระเบิด/กระสุนหลายนัดในโซนผืนผ้า
+  _bestEscape(pos, circles, extra = 0.35) {
+    let best = { x: pos.x, z: pos.z }, bestScore = -Infinity;
+    for (let i = 0; i < 32; i++) {
+      const a = (i / 32) * Math.PI * 2, rad = 0.7 + (i % 4) * 0.42;
+      const c = clampZone(pos.x + Math.cos(a) * rad, pos.z + Math.sin(a) * rad, 0.32);
+      let clear = 99;
+      for (const s of circles) clear = Math.min(clear, Math.hypot(c.x - s.x, c.z - s.z) - (s.r + extra));
+      const score = clear * 5 - Math.hypot(c.x - pos.x, c.z - pos.z) * 0.22;
+      if (score > bestScore) { bestScore = score; best = c; }
+    }
+    return best;
+  }
+  _botDodgeMove(id, dt) {
+    const pos = this.leftPositions.get(id);
+    if (!pos) return { x: ZONE_CX, z: ZONE_CZ };
+    const pat = this.atkPattern;
+    if (!pat || this.botPanic[id]) return { x: pos.x, z: pos.z };
+    const spd = BOSS_TUNE.leftMoveSpeed * (this.botSkill[id] || 0.9) * dt;
+    let t = { x: pos.x, z: pos.z };
+    if (pat.type === 'wave') return { x: pos.x, z: pos.z };   // คลื่นต้องกระโดดข้าม (App สั่ง hop)
+    if (pat.type === 'laser') {
+      if (pat.horz) { const away = pos.z >= pat.z1 ? 1 : -1; t = clampZone(pos.x, pat.z1 + away * 1.1, 0.32); }
+      else { const away = pos.x >= pat.x1 ? 1 : -1; t = clampZone(pat.x1 + away * 1.1, pos.z, 0.32); }
+    } else if (pat.type === 'bomb') {
+      t = this._bestEscape(pos, [{ x: pat.x, z: pat.z, r: pat.r }]);
+    } else if (pat.type === 'bullet') {
+      const shots = (pat.shots || [{ x: pat.tx, z: pat.tz }]).map(s => ({ x: s.x, z: s.z, r: pat.r || BOSS_TUNE.bulletRadius }));
+      t = this._bestEscape(pos, shots);
+    }
+    const dx = t.x - pos.x, dz = t.z - pos.z, d = Math.hypot(dx, dz);
+    if (d < 0.02) return { x: pos.x, z: pos.z };
+    const step = Math.min(d, spd);
+    return { x: pos.x + (dx / d) * step, z: pos.z + (dz / d) * step };
   }
 
   tick(dt) {
     if (this.state !== 'playing') return;
     this.clock += dt;
+    // 0) ขยับบอทฝั่งซ้ายหลบในโซนเล็ก (ผู้เล่นจริงคุมเองผ่าน App)
+    for (const id of this.leftIds) {
+      if (id === 'you') continue;
+      const cur = this.leftPositions.get(id);
+      if (!cur) { this.leftPositions.set(id, { x: ZONE_CX, z: ZONE_CZ }); continue; }
+      const np = this._botDodgeMove(id, dt);
+      if (np && (np.x !== cur.x || np.z !== cur.z)) this.updateLeftPos(id, np.x, np.z);
+    }
     // 1) Missions for right side
     for (const id of this.rightIds) {
       let m = this.missions[id];
